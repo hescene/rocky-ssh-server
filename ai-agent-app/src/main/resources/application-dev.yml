@@ -1,0 +1,64 @@
+server:
+  port: 8091
+
+# 线程池配置
+thread:
+  pool:
+    executor:
+      config:
+        core-pool-size: 20
+        max-pool-size: 50
+        keep-alive-time: 5000
+        block-queue-size: 5000
+        policy: CallerRunsPolicy
+
+# 数据库配置；启动时配置数据库资源信息
+spring:
+  config:
+    import:
+       - classpath:agent/ai-agent.yml
+      # - classpath:agent/ai-agent-tool.yml
+  servlet:
+    multipart:
+      # 与 app.upload.max-size（10MB/文件）和 Controller 的 90MB 总量限制对齐
+      max-file-size: 10MB
+      max-request-size: 90MB
+  datasource:
+    username: root
+    password: "${ROCKY_DB_PASSWORD}"
+    url: jdbc:mysql://127.0.0.1:3306/xfg_frame_archetype?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=UTC&useSSL=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  hikari:
+    pool-name: Retail_HikariCP
+    minimum-idle: 15 #最小空闲连接数量
+    idle-timeout: 180000 #空闲连接存活最大时间，默认600000（10分钟）
+    maximum-pool-size: 25 #连接池最大连接数，默认是10
+    auto-commit: true  #此属性控制从池返回的连接的默认自动提交行为,默认值：true
+    max-lifetime: 1800000 #此属性控制池中连接的最长生命周期，值0表示无限生命周期，默认1800000即30分钟
+    connection-timeout: 30000 #数据库连接超时时间,默认30秒，即30000
+    connection-test-query: SELECT 1
+  type: com.zaxxer.hikari.HikariDataSource
+
+# MyBatis 配置【如需使用记得打开】
+#mybatis:
+#  mapper-locations: classpath:/mybatis/mapper/*.xml
+#  config-location:  classpath:/mybatis/config/mybatis-config.xml
+
+# 日志
+logging:
+  level:
+    root: info
+  config: classpath:logback-spring.xml
+
+# app配置
+app:
+  upload:
+    # 本地存储根目录，末尾不要带 /；相对路径基于服务启动目录
+    local-dir: ./data/upload
+    # 对外访问前缀，用于拼 fileUri（无 context-path 时留空）
+    base-url: ""
+    # 静态资源映射前缀（与 WebMvcConfig 对应）
+    url-prefix: /files
+    max-size: 10485760           # 单文件 10MB，字节
+    # 是否返回绝对 URL；false 则返回相对路径（推荐配合域名切换）
+    absolute-uri: true

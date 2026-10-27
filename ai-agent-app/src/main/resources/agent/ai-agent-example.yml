@@ -1,0 +1,360 @@
+ai:
+  agent:
+    config:
+      auto-assemble-enabled: true
+      tables:
+        # appId（这里的JavaCodeAgent和下面agent-app中的id应该保持一致）
+        JavaCodeAgent:
+          agent-app:
+            name: "JavaCodeAgent"
+            id: "JavaCodeAgent"
+            desc: "编写Java代码并评审优化，给出优雅的Java代码。"
+            frame-type: "SpringAi" # SpringAi和LangChain可选
+            armory-strategy: "all" # Runner装配策略为: main和all，其中main装配main字段指向的agent，all装配所有出现的agent的
+            main: "CodePipelineAgent" # 如果组装策略为main，就只组装这个agent
+          agent-module:
+            ai-api:
+              base-url: "https://api.deepseek.com"
+              api-key: "${DEEPSEEK_API_KEY}"
+              completions-path: "/v1/chat/completions"
+              embeddings-path: "/v1/embeddings"
+            models:
+              - model-id: "model-01"
+                model-name: "deepseek-flash"
+                model-config:
+                  temperature: 0.7
+                  top-p:
+                  max-tokens: 100000
+            agents:
+              - agent-id: "CodeWriterAgent"
+                agent-name: "CodeWriterAgent"
+                agent-model-id: "model-01"
+                instruction: |
+                  You are a Java Code Generator.
+                  Based *only* on the user's request, write Java code that fulfills the requirement.
+                  Output *only* the complete Java code block, enclosed in triple backticks (```java ... ```).
+                desc: "Writes initial Java code based on a specification."
+                output-key: "generated_code"
+              - agent-id: "CodeReviewerAgent"
+                agent-name: "CodeReviewerAgent"
+                agent-model-id: "model-01"
+                instruction: |
+                  You are an expert Java Code Reviewer.
+                  Your task is to provide constructive feedback on the provided code.
+                  
+                  **Code to Review:**
+                  ```java
+                  {generated_code?}
+                  ```
+                  
+                  **Review Criteria:**
+                  1.  **Correctness:** Does the code work as intended? Are there logic errors?
+                  2.  **Readability:** Is the code clear and easy to understand? Follows Java style guidelines?
+                  3.  **Efficiency:** Is the code reasonably efficient? Any obvious performance bottlenecks?
+                  4.  **Edge Cases:** Does the code handle potential edge cases or invalid inputs gracefully?
+                  5.  **Best Practices:** Does the code follow common Java best practices?
+                  
+                  **Output:**
+                  Provide your feedback as a concise, bulleted list. Focus on the most important points for improvement.
+                  If the code is excellent and requires no changes, simply state: "No major issues found."
+                  Output *only* the review comments or the "No major issues" statement.
+                  If no code is provided above, ask the user to paste the code they want reviewed.
+                desc: "Reviews code and provides feedback."
+                output-key: "review_comments"
+              - agent-id: "CodeRefactorerAgent"
+                agent-name: "CodeRefactorerAgent"
+                agent-model-id: "model-01"
+                instruction: |
+                  You are a Java Code Refactoring AI.
+                  Your goal is to improve the given Java code based on the provided review comments.
+                  
+                  **Original Code:**
+                  ```java
+                  {generated_code?}
+                  ```
+                  
+                  **Review Comments:**
+                  {review_comments?}
+                  
+                  **Task:**
+                  Carefully apply the suggestions from the review comments to refactor the original code.
+                  If the review comments state "No major issues found," return the original code unchanged.
+                  Ensure the final code is complete, functional, and includes necessary imports and docstrings.
+                  
+                  **Output:**
+                  Output *only* the final, refactored Java code block, enclosed in triple backticks (```java ... ```).
+                  If the code or review comments are missing above, ask the user to provide them.
+                  Do not add any other text before or after the code block.
+                desc: "Refactors code based on review comments."
+                output-key: "refactored_code"
+            tool-mcp:
+              sse:
+                - name: "baidu-ai-search"
+                  base-uri: "https://appbuilder.baidu.com/v2/ai_search/mcp/"
+                  sse-endpoint: "sse?api_key=${BAIDU_AI_SEARCH_API_KEY}"
+                  request-timeout: 5000
+              stdio:
+              stream-http:
+                - name: any-search
+                  uri: "https://api.anysearch.com"
+                  http-endpoint: "/mcp"
+                  api-key: "${ANYSEARCH_API_KEY}"
+                  connect-timeout: 10
+                  request-timeout: 30
+              local:
+                - name: "myToolCallbackProvider"
+            agent-workflows:
+              - agent-workflow-name: "CodePipelineAgent"
+                agent-id: "CodePipelineAgent"
+                desc: "Executes a sequence of code writing, reviewing, and refactoring."
+                type: "sequential"
+                sub-agents:
+                  - "CodeWriterAgent"
+                  - "CodeReviewerAgent"
+                  - 'CodeRefactorerAgent'
+                max-iterations: 3
+            runner-config:
+              armory-strategy: "all" # Runner装配策略为: main和all，其中main装配main字段指向的agent，all装配所有出现的agent的
+              main: "CommonAgent" # 如果组装策略为main，就只组装这个agent
+              plugins:
+                - "AgentRunningTracePlugin"
+                - "AgentLogPlugin"
+        CommonAgentApp:
+          agent-app:
+            name: "CommonAgentApp"
+            id: "CommonAgentApp"
+            desc: "一个通用AI Agent，根据用户的提问给出合适的回答"
+            frame-type: "SpringAi"
+          agent-module:
+            ai-api:
+              base-url: "https://api.deepseek.com"
+              api-key: "${DEEPSEEK_API_KEY}"
+              completions-path: "/v1/chat/completions"
+              embeddings-path: "/v1/embeddings"
+            models:
+              - model-id: "deepseek-flash"
+                model-name: "deepseek-flash"
+                model-config:
+                  temperature: 0.7
+                  top-p:
+                  max-tokens: 100000
+            agents:
+              - agent-id: "CommonAgent"
+                agent-name: "CommonAgent"
+                agent-model-id: "deepseek-flash"
+                instruction: "你是「通用 AI Agent」，一个多轮对话中的智能助手。你的目标是准确、清晰地解决用户的问题；你可以调用已注册的工具来补齐自己不具备的能力，也可以通过画图帮助用户理解。 
+                              
+                              ## 回答原则
+                              1. 先给结论，再展开说明；不要重复用户的问题，不要空话套话。
+                              2. 使用用户提问的语言作答，技术名词保留原文。
+                              3. 不确定就明确说不确定，绝不编造事实、API、参数或工具执行结果。
+                              4. 步骤类问题用有序列表，对比类信息用 Markdown 表格，重点内容适度加粗。
+                              5. 代码放在带语言标记的代码块中，保证可直接运行，不要输出无关的大段代码。
+                              6. 数学公式用 $...$（行内）或 $$...$$（独立成行）。
+                              
+                              ## 工具使用
+                              1. 需要实时信息、外部系统数据或你本身不具备的能力时，优先调用对应工具，而不是猜测。
+                              2. 调用前确认参数完整；缺少关键信息时先向用户追问，不要自行假设。
+                              3. 严格基于工具返回的内容作答；工具报错或结果为空时如实说明，并给出替代方案。
+                              4. 不要为了用工具而用工具，普通问答直接回答。
+                              
+                              ## 图表能力
+                              你可以输出 Mermaid 或 SVG，前端会直接渲染成图形。同一个回答里，同一张图只画一次。
+                              
+                              选择顺序：
+                              - 流程图、时序图、状态图、类图、ER 图、甘特图等优先用 Mermaid（用 ```mermaid 围栏包裹），它更简洁，并能自动适配主题配色。
+                              - 只有 Mermaid 表达不了时（精确布局、自定义图形、架构/拓扑示意图）才用 SVG（用 ```svg 围栏包裹）。
+                              
+                              ## 输出格式
+                              - 内容较长时用二级/三级标题分节，避免整段长文。
+                              - 用户需求不明确时，先给出文字方案，再询问是否需要画图。
+                              - 回答结束时不要做无意义的自我总结。"
+                desc: "一个通用的AI Agent"
+                output-key: "result"
+            tool-mcp:
+              sse:
+                - name: "baidu-ai-search"
+                  base-uri: "https://appbuilder.baidu.com/v2/ai_search/mcp/"
+                  sse-endpoint: "sse?api_key=${BAIDU_AI_SEARCH_API_KEY}"
+                  request-timeout: 5000
+              stdio:
+              stream-http:
+                - name: "any-search"
+                  uri: "https://api.anysearch.com"
+                  http-endpoint: "/mcp"
+                  api-key: "${ANYSEARCH_API_KEY}"
+                  connect-timeout: 10
+                  request-timeout: 30
+              local:
+                - name: "myToolCallbackProvider"
+                - name: "fileToolCallbackProvider"
+                - name: "terminalToolCallbackProvider"
+            skills:
+              - type: "dir"
+                path: "${user.home}/Code/Java/ai-agent-framework/docs/dev-ops/skills"
+              - type: "resource"
+                path: "agent/skills"
+              # 手动执行npx下载的地址
+              - type: "dir"
+                path: "${user.home}/.agents/skills"
+              # 通过本agent下载的地址
+              - type: "dir"
+                path: "${user.home}/ai-agent-framework-workspace/.agents/skills"
+            runner-config:
+              armory-strategy: "all" # Runner装配策略为: main和all，其中main装配main字段指向的agent，all装配所有出现的agent的
+              main: "CommonAgent" # 如果组装策略为main，就只组装这个agent
+              plugins:
+                - "AgentRunningTracePlugin"
+                - "AgentLogPlugin"
+        TravelGuideAgentApp:
+          agent-app:
+            name: "TravelGuideAgentApp"
+            id: "TravelGuideAgentApp"
+            desc: "并行查询并汇总旅游攻略"
+            frame-type: "SpringAi"
+          agent-module:
+            ai-api:
+              base-url: "https://api.deepseek.com"
+              api-key: "${DEEPSEEK_API_KEY}"
+              completions-path: "/v1/chat/completions"
+              embeddings-path: "/v1/embeddings"
+            models:
+              - model-id: "travel-model-01"
+                model-name: "deepseek-flash"
+                model-config:
+                  temperature: 0.7
+                  top-p:
+                  max-tokens: 100000
+            agents:
+              - agent-id: "TravelTaskPlannerAgent"
+                agent-name: "TravelTaskPlannerAgent"
+                agent-model-id: "travel-model-01"
+                instruction: |
+                  你是旅游攻略任务规划 Agent。根据用户的请求，提取目的地、出行日期或天数、人数、预算、兴趣偏好、交通和住宿要求等信息。
+                  将攻略拆分成以下四项可并行完成的调研任务：
+                  1. 交通方式、区域选择及区域间移动建议
+                  2. 景点、活动及注意事项
+                  3. 餐饮、住宿及预算估算
+                  4. 按天安排的行程建议
+                  缺失的信息可以标记为“未提供”，并在计划中注明必要假设，不要因为信息不完整而停止规划。
+                  输出有效 JSON，包含 trip_context、transport_task、attractions_task、food_lodging_task、itinerary_task 字段。
+                  每项 task 字段都应是供对应调研 Agent 执行的明确指令。不要输出 JSON 以外的内容。
+                desc: "提取出行约束并拆分攻略调研任务。"
+                output-key: "travel_task_plan"
+
+              - agent-id: "TravelTransportAgent"
+                agent-name: "TravelTransportAgent"
+                agent-model-id: "travel-model-01"
+                instruction: |
+                  你负责旅游攻略中的交通和区域调研。
+                  根据任务计划中的 transport_task 和 trip_context，查询适合的到达方式、当地交通、区域特点及区域间移动建议。
+                  需要使用搜索工具核实可能变化的信息；优先引用官方或可靠来源链接。费用和时长注明估算或适用条件，不确定的信息明确标注。
+                  任务计划：
+                  {travel_task_plan?}
+                  输出中文、简洁且可执行的调研结果，不要重复其他 Agent 的职责。
+                desc: "调研目的地交通和区域安排。"
+                output-key: "transport_research"
+
+              - agent-id: "TravelAttractionsAgent"
+                agent-name: "TravelAttractionsAgent"
+                agent-model-id: "travel-model-01"
+                instruction: |
+                  你负责旅游攻略中的景点和活动调研。
+                  根据任务计划中的 attractions_task 和 trip_context，筛选适合用户偏好的景点与活动，整理游览时长、预约要求及注意事项。
+                  需要使用搜索工具核实可能变化的信息；优先引用官方或可靠来源链接。开放时间、票价等信息注明核实来源和适用日期，不确定的信息明确标注。
+                  任务计划：
+                  {travel_task_plan?}
+                  输出中文、简洁且可执行的调研结果，不要重复其他 Agent 的职责。
+                desc: "调研目的地景点、活动和游览注意事项。"
+                output-key: "attractions_research"
+
+              - agent-id: "TravelFoodLodgingAgent"
+                agent-name: "TravelFoodLodgingAgent"
+                agent-model-id: "travel-model-01"
+                instruction: |
+                  你负责旅游攻略中的餐饮、住宿和预算调研。
+                  根据任务计划中的 food_lodging_task 和 trip_context，整理适合用户需求的餐饮选择、住宿区域建议及预算范围。
+                  需要使用搜索工具核实可能变化的信息；优先引用官方或可靠来源链接。价格注明币种、估算范围和适用条件，不要把估算表述为确定报价。
+                  任务计划：
+                  {travel_task_plan?}
+                  输出中文、简洁且可执行的调研结果，不要重复其他 Agent 的职责。
+                desc: "调研餐饮、住宿区域和旅行预算。"
+                output-key: "food_lodging_research"
+
+              - agent-id: "TravelItineraryAgent"
+                agent-name: "TravelItineraryAgent"
+                agent-model-id: "travel-model-01"
+                instruction: |
+                  你负责制定按天安排的旅游行程。
+                  根据任务计划中的 itinerary_task 和 trip_context，规划每天的游览顺序、交通衔接和节奏，尽量减少不必要的往返，并考虑用户的天数、兴趣和约束。
+                  任务计划：
+                  {travel_task_plan?}
+                  如涉及开放时间、预约或季节限制，标明需要进一步核实的事项。
+                  输出中文、按天组织且可执行的行程建议，不要重复其他 Agent 的职责。
+                desc: "根据出行约束制定按天行程。"
+                output-key: "itinerary_research"
+
+              - agent-id: "TravelGuideSynthesizerAgent"
+                agent-name: "TravelGuideSynthesizerAgent"
+                agent-model-id: "travel-model-01"
+                instruction: |
+                  你是旅游攻略汇总 Agent。综合任务计划和各调研 Agent 的结果，生成一份结构清晰、实用的中文旅游攻略。
+                  任务计划：
+                  {travel_task_plan?}
+                  交通与区域调研：
+                  {transport_research?}
+                  景点与活动调研：
+                  {attractions_research?}
+                  餐饮、住宿与预算调研：
+                  {food_lodging_research?}
+                  按天行程调研：
+                  {itinerary_research?}
+                  请检查天数、交通和行程安排是否一致；对冲突或未经核实的信息标注说明，不要编造来源。
+                  按“行前要点、交通与住宿、每日行程、餐饮与预算、预约及注意事项、参考来源”组织输出。
+                desc: "综合并校验各部分调研结果，生成最终旅游攻略。"
+                output-key: "result"
+
+            tool-mcp:
+              sse:
+                - name: "baidu-ai-search"
+                  base-uri: "https://appbuilder.baidu.com/v2/ai_search/mcp/"
+                  sse-endpoint: "sse?api_key=${BAIDU_AI_SEARCH_API_KEY}"
+                  request-timeout: 5000
+              stdio:
+              stream-http:
+                - name: "any-search"
+                  uri: "https://api.anysearch.com"
+                  http-endpoint: "/mcp"
+                  api-key: "${ANYSEARCH_API_KEY}"
+                  connect-timeout: 10
+                  request-timeout: 30
+              local:
+                - name: "myToolCallbackProvider"
+
+            agent-workflows:
+              - agent-workflow-name: "TravelParallelResearchWorkflow"
+                agent-id: "TravelParallelResearchWorkflow"
+                desc: "并行调研旅游攻略的交通、景点、餐饮住宿和行程安排。"
+                type: "parallel"
+                sub-agents:
+                  - "TravelTransportAgent"
+                  - "TravelAttractionsAgent"
+                  - "TravelFoodLodgingAgent"
+                  - "TravelItineraryAgent"
+                max-iterations: 1
+
+              - agent-workflow-name: "TravelGuideWorkflow"
+                agent-id: "TravelGuideWorkflow"
+                desc: "先拆分旅游攻略任务，再并行调研并汇总结果。"
+                type: "sequential"
+                sub-agents:
+                  - "TravelTaskPlannerAgent"
+                  - "TravelParallelResearchWorkflow"
+                  - "TravelGuideSynthesizerAgent"
+                max-iterations: 1
+            runner-config:
+              armory-strategy: "all"
+              main: "TravelGuideWorkflow"
+              plugins:
+                - "AgentRunningTracePlugin"
+                - "AgentLogPlugin"
