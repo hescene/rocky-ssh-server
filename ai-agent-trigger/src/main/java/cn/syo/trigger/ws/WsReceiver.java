@@ -1,0 +1,62 @@
+package cn.syo.trigger.ws;
+
+import cn.syo.trigger.ws.handler.DefaultWsMessageHandlerFactory;
+import cn.syo.types.ws.Envelope;
+import cn.syo.types.ws.WsMessage;
+import cn.syo.types.ws.stoc.ServerError;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+
+@Slf4j
+@Component
+public class WsReceiver {
+
+    @Resource
+    private ObjectMapper objectMapper;
+
+    @Resource
+    private WsSender wsSender;
+
+    @Resource
+    private DefaultWsMessageHandlerFactory defaultWsMessageHandlerFactory;
+
+    public void handleTextMessage(WebSocketSession session, TextMessage message) {
+        // 负载是json字符串
+        String payload = message.getPayload();
+
+        // 1. 获取头
+        Envelope envelope = null;
+        try {
+            envelope = objectMapper.readValue(payload, Envelope.class);
+        } catch (Exception e) {
+            log.error("⚠️ 非法帧，已忽略。{}", abbreviate(payload));
+            return ;
+        }
+
+        // 2. 判断协议
+        if (envelope == null) {
+            log.warn("⚠️ 非法帧，已忽略。{}", payload);
+            return;
+        }
+
+        if (envelope.v() != WsMessage.VERSION) {
+            log.warn("⚠️ 协议版本不符，已忽略: v={}, client={}", envelope.v(), session.getId());
+            return;
+        }
+
+        try {
+            defaultWsMessageHandlerFactory.getWsMessageHandler(envelope.type()).handleMessage(session, payload);
+        } catch (Exception e) {
+            log.error("❌ 处理 {} 失败", envelope.type(), e);
+            wsSender.send(session, new ServerError("internal_error", "服务端处理失败"));
+        }
+    }
+
+    private String abbreviate(String text) {
+        return text.length() <= 200 ? text : text.substring(0, 200) + "...";
+    }
+}

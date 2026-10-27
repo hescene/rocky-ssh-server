@@ -1,5 +1,7 @@
 websocat -v "ws://localhost:8080/ws/agent"
 
+# 第四节测试
+
 # websocat -v "ws://localhost:8080/ws/agent?token=${ROCKY_WS_TOKEN}"
 
 #curl -i -N \
@@ -7,3 +9,20 @@ websocat -v "ws://localhost:8080/ws/agent"
 #  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
 #  -H "Origin: tauri://localhost" \
 #  "http://localhost:8080/ws/agent?token=${ROCKY_WS_TOKEN}"
+
+## 第五节测试
+
+# 客户端的Hello消息
+# {"v":1,"type":"hello","id":"1","protocolVersion":1,"clientId":"c1","sessions":[]}
+
+# 带数据的Hello消息
+# {"v":1,"type":"hello","id":"2","protocolVersion":1,"clientId":"c1","sessions":[{"sessionKey":"t1","name":"prod","connectionName":"prod-web-01","cwd":"/Users/example"}]}
+
+# 不完整消息
+# { this is not json
+
+# 不符合的消息类型
+# {"v":1,"type":"whatever","id":"3"}
+
+# 版本不符
+# {"v":2,"type":"hello","id":"4","protocolVersion":2,"clientId":"c"}

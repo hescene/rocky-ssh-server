@@ -1,4 +1,10 @@
 package cn.syo.types.ws.stoc;
 
-public record Ping(long ts) {
+import cn.syo.types.ws.WsMessage;
+
+public record Ping(long ts) implements WsMessage {
+    @Override
+    public String type() {
+        return "ping";
+    }
 }

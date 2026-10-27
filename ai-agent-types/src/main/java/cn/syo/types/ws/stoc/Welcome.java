@@ -1,4 +1,10 @@
 package cn.syo.types.ws.stoc;
 
-public record Welcome(String serverVersion, int heartbeatSec) {
+import cn.syo.types.ws.WsMessage;
+
+public record Welcome(String serverVersion, int heartbeatSec) implements WsMessage {
+    @Override
+    public String type() {
+        return "welcome";
+    }
 }
