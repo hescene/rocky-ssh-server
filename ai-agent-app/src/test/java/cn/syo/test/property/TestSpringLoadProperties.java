@@ -15,7 +15,7 @@ import javax.annotation.Resource;
 public class TestSpringLoadProperties {
 
     @Resource
-    private WebSocketAutoConfig.WebSocketProperties webSocketProperties;
+    private WebSocketAutoConfig webSocketProperties;
 
     @Test
     public void test_loadWebSocketProperties() {

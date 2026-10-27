@@ -35,5 +35,4 @@ public class TestJsonSerialize {
         log.info("测试结果：{}", hello);
 
     }
-
 }
