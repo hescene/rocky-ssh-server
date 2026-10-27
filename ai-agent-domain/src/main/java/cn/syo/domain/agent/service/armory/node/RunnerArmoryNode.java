@@ -33,7 +33,7 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
     @Override
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
 
-        log.info("🛠 RunnerArmoryNode节点弄1�7始装酄1�7...");
+        log.info("🛠 RunnerArmoryNode节点弄开始装配...");
 
         // 1. 先获取组装策畄1�7
         String armoryStrategy = requestParameter.getAiAgentConfigTableVO().getAgentModule().getRunnerConfig().getArmoryStrategy();
@@ -159,10 +159,10 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
                 // 注册刄1�7 Spring 容器
                 registerBean(appAgentId + "-" + agentId, AiAgentRegisterVO.class, aiAgentRegisterVO);
                 result.add(aiAgentRegisterVO);
-                log.info("✄1�7 RunnerArmoryNode成功装配App Agent：{}", appAgentId + "-" + agentId);
+                log.info("✅ RunnerArmoryNode成功装配App Agent：{}", appAgentId + "-" + agentId);
             });
         }
-        log.info("✄1�7 RunnerArmoryNode节点成功装配...");
+        log.info("✅ RunnerArmoryNode节点成功装配...");
         return result;
     }
 

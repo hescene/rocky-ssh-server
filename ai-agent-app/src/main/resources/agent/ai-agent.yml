@@ -1,4 +1,11 @@
 ai:
+  ws:
+    path: /ws/agent
+    heartbeat-seconds: 25
+    idle-timeout-seconds: 60
+    # 客户端执行超时默认 120s，服务端必须更宽松
+    call-timeout-seconds: 180
+    max-output-chars: 1000000
   agent:
     config:
       # [是否开启自动装配，如果为false装配失败]

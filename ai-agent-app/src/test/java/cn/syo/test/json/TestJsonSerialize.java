@@ -1,8 +1,6 @@
 package cn.syo.test.json;
 
 import cn.syo.types.ws.ctos.Hello;
-import cn.syo.types.ws.ctos.Pong;
-import cn.syo.types.ws.ctos.SessionMeta;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;

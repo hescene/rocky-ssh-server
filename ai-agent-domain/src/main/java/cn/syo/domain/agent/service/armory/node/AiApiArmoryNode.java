@@ -28,15 +28,15 @@ public class AiApiArmoryNode extends AbstractArmorySupport {
 
     @Override
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
-        log.info("🛠 AiApiArmoryNode节点弄1�7始装酄1�7...");
+        log.info("🛠 AiApiArmoryNode节点开始装配...");
 
         // 1. 获取框架类型
         String frameType = requestParameter.getAiAgentConfigTableVO().getAgentApp().getFrameType();
         if (StringUtil.isNullOrEmpty(frameType) &&
                 !frameType.equals(Constants.FrameType.SPRING_AI) &&
                 !frameType.equals(Constants.FrameType.LANG_CHAIN)) {
-            log.error("❄1�7 AiApiArmoryNode节点装配失败，原囄1�7 {}", "frameType 不合泄1�7");
-            throw new Exception("❄1�7 AiApiArmoryNode节点装配失败，case: frameType不存在或不合泄1�7");
+            log.error("✅ AiApiArmoryNode节点装配失败，原囄1�7 {}", "frameType 不合泄1�7");
+            throw new Exception("✅ AiApiArmoryNode节点装配失败，case: frameType不存在或不合泄1�7");
         }
 
         // 2. 如果框架类型为SpringAi则构建对应的Api对象
@@ -54,17 +54,17 @@ public class AiApiArmoryNode extends AbstractArmorySupport {
 
         // 3. 如果是LangChain则跳过当前节炄1�7
         if (frameType.equals(Constants.FrameType.SPRING_AI) && dynamicContext.getVal(DynamicContext.CONTEXT_KEY_OPEN_AI_API) == null) {
-            log.info("❄1�7 AiApiArmoryNode节点装配失败，原囄1�7 {}", "上下文中不存在装配好的节炄1�7");
-            throw new Exception("❄1�7 AiApiArmoryNode节点装配失败, case: 上下文中不存在装配好的节炄1�7");
+            log.info("❌ AiApiArmoryNode节点装配失败，原囄1�7 {}", "上下文中不存在装配好的节炄1�7");
+            throw new Exception("✅ AiApiArmoryNode节点装配失败, case: 上下文中不存在装配好的节炄1�7");
         }
 
-        log.info("✄1�7 AiApiArmoryNode节点装配成功");
+        log.info("✅ AiApiArmoryNode节点装配成功");
         return router(requestParameter, dynamicContext);
     }
 
     @Override
     public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
-        log.info("\uD83D\uDD00 路由到下丄1�7个装配节炄1�7...");
+        log.info("\uD83D\uDD00 路由到下一个装配节点...");
         return chatModelArmoryNode;
     }
 }

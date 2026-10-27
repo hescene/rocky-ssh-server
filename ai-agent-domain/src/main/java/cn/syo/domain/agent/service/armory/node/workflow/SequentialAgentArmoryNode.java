@@ -43,7 +43,7 @@ public class SequentialAgentArmoryNode extends AbstractArmorySupport {
         String workflowType = agentWorkflowMetaInfo.getType();
         assert workflowType.equals(Constants.WorkFlowType.SEQUENTIAL);
 
-        log.info("🛠 弄1�7始装配AgentWorkflow：{}", agentWorkflowId);
+        log.info("🛠 开始装配AgentWorkflow：{}", agentWorkflowId);
 
         // 2. 查找subagent
         List<String> subAgentIds = agentWorkflowMetaInfo.getSubAgents();
@@ -68,7 +68,7 @@ public class SequentialAgentArmoryNode extends AbstractArmorySupport {
         // 放入Spring容器
         registerBean(agentWorkflowId, SequentialAgent.class, sequentialAgent);
 
-        log.info("✄1�7 装配AgentWorkflow：{}成功...", agentWorkflowId);
+        log.info("✅ 装配AgentWorkflow：{}成功...", agentWorkflowId);
         return router(requestParameter, dynamicContext);
     }
 

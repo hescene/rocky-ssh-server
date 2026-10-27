@@ -1,5 +1,5 @@
 server:
-  port: 8091
+  port: 8080
 
 # 线程池配置
 thread:
@@ -11,6 +11,11 @@ thread:
         keep-alive-time: 5000
         block-queue-size: 5000
         policy: CallerRunsPolicy
+
+# Agent相关WebSocket配置
+agent:
+  ws:
+    token: "${ROCKY_WS_TOKEN}"
 
 # 数据库配置；启动时配置数据库资源信息
 spring:

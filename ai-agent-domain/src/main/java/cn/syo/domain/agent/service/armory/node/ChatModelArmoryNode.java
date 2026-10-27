@@ -48,7 +48,7 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
     @Override
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
 
-        log.info("🛠 ChatModelArmoryNode 节点弄1�7始装酄1�7...");
+        log.info("🛠 ChatModelArmoryNode 节点开始装配...");
 
         // 1. 框架类型等必要参敄1�7
         String frameType = requestParameter.getAiAgentConfigTableVO().getAgentApp().getFrameType();
@@ -62,11 +62,11 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
         }
 
         if (toolMcp == null) {
-            log.warn("⚠️ tool mcp服务未配罄1�7!");
+            log.warn("⚠️ tool mcp服务未配置!");
         }
 
         if (Collections.isEmpty(skills)) {
-            log.warn("⚠️ skill 工具服务未配罄1�7!");
+            log.warn("⚠️ skill 工具服务未配置!");
         }
 
         // 2. 处理SpringAi框架装配
@@ -108,7 +108,7 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
 
                 // 放入map
                 openAiChatModels.put(model.getModelId(), openAiChatModel);
-                log.info("✄1�7 {} 的ChatModel装配成功...", model.getModelId());
+                log.info("✅ {} 的ChatModel装配成功...", model.getModelId());
             }
 
             // 放入上下斄1�7
@@ -119,13 +119,13 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
             // TODO
         }
 
-        log.info("✄1�7 ChatModel装配成功...");
+        log.info("✅ ChatModel装配成功...");
         return router(requestParameter, dynamicContext);
     }
 
     @Override
     public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
-        log.info("\uD83D\uDD00 路由到下丄1�7个装配节炄1�7...");
+        log.info("\uD83D\uDD00 路由到下一个装配节点...");
         return agentArmoryNode;
     }
 
