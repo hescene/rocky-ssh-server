@@ -3,8 +3,8 @@ package cn.syo.trigger.ws.handler.impl;
 import cn.syo.domain.agent.model.valobj.properties.WebSocketProperties;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
-import cn.syo.types.ws.ctos.Hello;
-import cn.syo.types.ws.stoc.Welcome;
+import cn.syo.types.ws.ctos.HelloMessage;
+import cn.syo.types.ws.stoc.WelcomeMessage;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
@@ -28,24 +28,24 @@ public class HelloMessageHandler implements IWsMessageHandler {
     @Override
     public void handleMessage(WebSocketSession session, String payload) {
 
-        Hello hello = null;
+        HelloMessage helloMessage = null;
         try {
-            hello = objectMapper.readValue(payload, Hello.class);
+            helloMessage = objectMapper.readValue(payload, HelloMessage.class);
         } catch (JsonProcessingException e) {
             log.error("❌ Hello Message 处理失败：{}", "JSON序列化失败");
             return ;
         }
 
-        clientRegistry.bind(hello.clientId(), session, hello.sessions());
+        clientRegistry.bind(helloMessage.clientId(), session, helloMessage.sessions());
 
-        int sessionCount = hello.sessions() == null ? 0 : hello.sessions().size();
+        int sessionCount = helloMessage.sessions() == null ? 0 : helloMessage.sessions().size();
         log.info("hello: clientId={}, protocol={}, sessions={}",
-                hello.clientId(), hello.protocolVersion(), sessionCount);
+                helloMessage.clientId(), helloMessage.protocolVersion(), sessionCount);
 
         // 走注册表发，确保用的是装饰后的 session
-        if (!clientRegistry.send(hello.clientId(), new Welcome("rocky-ssh-server/1.0",
+        if (!clientRegistry.send(helloMessage.clientId(), new WelcomeMessage("rocky-ssh-server/1.0",
                 webSocketProperties.getHeartbeatSeconds()))) {
-            log.warn("welcome 发送失败: clientId={}", hello.clientId());
+            log.warn("welcome 发送失败: clientId={}", helloMessage.clientId());
         }
     }
 }

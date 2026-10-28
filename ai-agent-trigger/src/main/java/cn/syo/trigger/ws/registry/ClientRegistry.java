@@ -2,7 +2,7 @@ package cn.syo.trigger.ws.registry;
 
 import cn.syo.trigger.ws.WsSender;
 import cn.syo.types.ws.WsMessage;
-import cn.syo.types.ws.ctos.SessionMeta;
+import cn.syo.types.ws.ctos.SessionMetaMessage;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -41,7 +41,7 @@ public class ClientRegistry {
         socketToWebSocketSession.put(rawSession.getId(), decorated);
     }
 
-    public void bind(String clientId, WebSocketSession rawSession, List<SessionMeta> sessions) {
+    public void bind(String clientId, WebSocketSession rawSession, List<SessionMetaMessage> sessions) {
         // 1. 第一步根据原始socket session获取被包装等并发安全的socket session（一定得拿到否则就是前面建立连接的时候没有调用attach方法）
         WebSocketSession webSocketSession = socketToWebSocketSession.get(rawSession.getId());
         if (webSocketSession == null || !webSocketSession.isOpen()) {
@@ -55,7 +55,7 @@ public class ClientRegistry {
             synchronized (clientId.intern()) {
                 // 绑定新连接
                 ClientSession clientSession = clientToClientSession.computeIfAbsent(clientId, ClientSession::new);
-                HashMap<String, SessionMeta> newSessions = new HashMap<>();
+                HashMap<String, SessionMetaMessage> newSessions = new HashMap<>();
                 sessions.forEach(x -> newSessions.put(x.sessionKey(), x));
                 String previousSocketId = clientSession.bind(webSocketSession.getId(), newSessions);
 
@@ -77,14 +77,14 @@ public class ClientRegistry {
         return first.orElse(null);
     }
 
-    public boolean updateSessions(WebSocketSession rawSession, List<SessionMeta> sessions) {
+    public boolean updateSessions(WebSocketSession rawSession, List<SessionMetaMessage> sessions) {
         ClientSession client = clientOf(rawSession);
         if (client == null) {
             log.warn("⚠️ session_update 来自未绑定的连接, socketId={}", rawSession.getId());
             return false;
         }
 
-        HashMap<String, SessionMeta> newSessions = new HashMap<>();
+        HashMap<String, SessionMetaMessage> newSessions = new HashMap<>();
         sessions.forEach(x -> newSessions.put(x.sessionKey(), x));
 
         // 更新线程安全

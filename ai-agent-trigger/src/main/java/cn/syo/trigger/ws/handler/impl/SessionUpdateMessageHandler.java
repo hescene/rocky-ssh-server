@@ -2,7 +2,7 @@ package cn.syo.trigger.ws.handler.impl;
 
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
-import cn.syo.types.ws.ctos.SessionUpdate;
+import cn.syo.types.ws.ctos.SessionUpdateMessage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -22,7 +22,7 @@ public class SessionUpdateMessageHandler implements IWsMessageHandler {
     @Override
     public void handleMessage(WebSocketSession session, String payload) {
         try {
-            SessionUpdate update = objectMapper.readValue(payload, SessionUpdate.class);
+            SessionUpdateMessage update = objectMapper.readValue(payload, SessionUpdateMessage.class);
             boolean result = clientRegistry.updateSessions(session, update.sessions());
             if (result) {
                 log.info("✅ session-update success: socketId={}, sessions={}",

@@ -50,6 +50,7 @@ public class AiApiArmoryNode extends AbstractArmorySupport {
                     .embeddingsPath(StringUtil.isNullOrEmpty(aiApi.getEmbeddingsPath()) ? "/v1/embeddings" : aiApi.getEmbeddingsPath())
                     .build();
             dynamicContext.setVal(DynamicContext.CONTEXT_KEY_OPEN_AI_API, openAiApi);
+            registerBean("openAiApiBean", OpenAiApi.class, openAiApi);
         }
 
         // 3. 如果是LangChain则跳过当前节炄1�7

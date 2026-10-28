@@ -108,10 +108,11 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
 
                 // 放入map
                 openAiChatModels.put(model.getModelId(), openAiChatModel);
+                registerBean(model.getModelName(), OpenAiChatModel.class, openAiChatModel);
                 log.info("✅ {} 的ChatModel装配成功...", model.getModelId());
             }
 
-            // 放入上下斄1�7
+            // 放入上下文
             dynamicContext.setVal(DynamicContext.CONTEXT_KEY_CHAT_MODELS, openAiChatModels);
         }
 
@@ -123,10 +124,11 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
         return router(requestParameter, dynamicContext);
     }
 
+    // 这里返回，初始装配完成
     @Override
     public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         log.info("\uD83D\uDD00 路由到下一个装配节点...");
-        return agentArmoryNode;
+        return defaultStrategyHandler;
     }
 
     private void armoryOpenAiChatOptionsSkill(List<AiAgentConfigTableVO.AgentModule.Skill> skills, OpenAiChatOptions openAiChatOptions) {

@@ -163,7 +163,7 @@ public class ChatService implements IChatService {
             throw new RuntimeException("❌ 聊天失败, 失败原因: 未注册" + appId + "-" +  agentId);
         }
 
-        Runner runner =registeredAiAgent.getRunner();
+        Runner runner = registeredAiAgent.getRunner();
         DropPartialSessionService tracker = asTracker(runner);
         if (tracker != null) {
             tracker.beginTurn(sessionId);

@@ -3,14 +3,12 @@ package cn.syo.trigger.job;
 import cn.syo.domain.agent.model.valobj.properties.WebSocketProperties;
 import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.trigger.ws.registry.ClientSession;
-import cn.syo.types.ws.stoc.Ping;
+import cn.syo.types.ws.stoc.PingMessage;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.WebSocketSession;
 
-import java.util.HashSet;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -50,7 +48,7 @@ public class AgentWsHeartBeatJob {
                 return ;
             }
 
-            if (!clientRegistry.send(clientId, new Ping(now))) {
+            if (!clientRegistry.send(clientId, new PingMessage(now))) {
                 // 连接对象不可用（已关闭但回调还没跑），下一轮 tick 会按超时清掉
                 log.warn("⚠️ ping 发送失败: clientId={}", clientId);
             }

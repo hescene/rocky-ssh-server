@@ -4,7 +4,7 @@ import cn.syo.types.ws.WsMessage;
 
 import java.util.List;
 
-public record Hello(int protocolVersion, String clientId, List<SessionMeta> sessions) implements WsMessage {
+public record HelloMessage(int protocolVersion, String clientId, List<SessionMetaMessage> sessions) implements WsMessage {
     @Override
     public String type() {
         return "hello";

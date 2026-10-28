@@ -58,17 +58,17 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
 
             String mainAgentId = requestParameter.getAiAgentConfigTableVO().getAgentModule().getRunnerConfig().getMain();
             if (StringUtil.isNullOrEmpty(mainAgentId)) {
-                throw new Exception("❄1�7 装配Agent失败...");
+                throw new Exception("❌ 装配Agent失败...");
             }
 
             // 如果都为null都匹配不到Agent
             if (Collections.isEmpty(agents) && Collections.isEmpty(agentWorkflows)) {
-                throw new Exception("❄1�7 无成功装配Agent...");
+                throw new Exception("❌ 无成功装配Agent...");
             }
 
             if (agents.stream().noneMatch(x -> x.getAgentId().equals(mainAgentId)) &&
                     agentWorkflows.stream().noneMatch(x -> x.getAgentId().equals(mainAgentId))) {
-                throw new Exception("❄1�7 未匹配到main对应的Agent...");
+                throw new Exception("❌ 未匹配到main对应的Agent...");
             }
 
             String agentName = null;
@@ -109,10 +109,10 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
                     .runner(runner)
                     .build();
 
-            // 注册刄1�7 Spring 容器
+            // 注册d到 Spring 容器
             registerBean(appAgentId + "-" + mainAgentId, AiAgentRegisterVO.class, aiAgentRegisterVO);
 
-            log.info("✄1�7 RunnerArmoryNode成功装配App Main Agent：{}", appAgentId + "-" + mainAgentId);
+            log.info("成功 RunnerArmoryNode成功装配App Main Agent：{}", appAgentId + "-" + mainAgentId);
             result.add(aiAgentRegisterVO);
 
         } else if (armoryStrategy.equals(Constants.ArmoryStrategy.ALL)) {
@@ -156,7 +156,7 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
                         .runner(runner)
                         .build();
 
-                // 注册刄1�7 Spring 容器
+                // 注册Runner到 Spring 容器
                 registerBean(appAgentId + "-" + agentId, AiAgentRegisterVO.class, aiAgentRegisterVO);
                 result.add(aiAgentRegisterVO);
                 log.info("✅ RunnerArmoryNode成功装配App Agent：{}", appAgentId + "-" + agentId);
@@ -167,9 +167,9 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
     }
 
     /**
-     * 构�1�7�1�7 Runner；用 DropPartialSessionService 包一层，避免流式 partial 事件写进会话历史
+     * 构建Runner；用 DropPartialSessionService 包一层，避免流式 partial 事件写进会话历史
      */
-    private Runner createRunner(BaseAgent agent, String appName, List<BasePlugin> plugins) {
+    public Runner createRunner(BaseAgent agent, String appName, List<BasePlugin> plugins) {
         return new Runner(
                 agent,
                 appName,

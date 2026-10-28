@@ -1,6 +1,6 @@
 package cn.syo.test.json;
 
-import cn.syo.types.ws.ctos.Hello;
+import cn.syo.types.ws.ctos.HelloMessage;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
@@ -30,9 +30,9 @@ public class TestJsonSerialize {
         """;
 
         JSONObject parse = (JSONObject) JSON.parse(row);
-        Hello hello = parse.toJavaObject(Hello.class);
+        HelloMessage helloMessage = parse.toJavaObject(HelloMessage.class);
         log.info("测试结果：{}", parse);
-        log.info("测试结果：{}", hello);
+        log.info("测试结果：{}", helloMessage);
 
     }
 }

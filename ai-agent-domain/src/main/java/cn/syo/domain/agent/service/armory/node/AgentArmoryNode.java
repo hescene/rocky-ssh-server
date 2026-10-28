@@ -40,7 +40,7 @@ public class AgentArmoryNode extends AbstractArmorySupport {
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         log.info("🛠 AgentArmoryNode节点开始装点...");
 
-        // 1. 获取agents的配罄1�7
+        // 1. 获取agents的配置
         List<AiAgentConfigTableVO.AgentModule.Agent> agentConfigs = requestParameter.getAiAgentConfigTableVO().getAgentModule().getAgents();
         String frameType = requestParameter.getAiAgentConfigTableVO().getAgentApp().getFrameType();
 

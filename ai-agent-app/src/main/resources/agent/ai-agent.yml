@@ -4,192 +4,66 @@ ai:
       path: /ws/agent
       heartbeat-seconds: 25
       idle-timeout-seconds: 60
-      # 客户端执行超时默认 120s，服务端必须更宽松
       call-timeout-seconds: 180
       max-output-chars: 1000000
       clear-no-hello-client-interval-seconds: 60
     config:
-      # [是否开启自动装配，如果为false装配失败]
       auto-assemble-enabled: true
-      # [可配置多个app]
       tables:
-        # [appId]（这里的JavaCodeAgent和下面agent-app中的id应该保持一致）
-        JavaCodeAgent:
-          # [agent app 配置]
+        RockySSHAgent:
           agent-app:
-            # [app name]
-            name: "JavaCodeAgent"
-            # [app id]（这里必须和上面的一致用于标识唯一agent app）
-            id: "JavaCodeAgent"
-            # [app desc]
+            name: "RockySSHAgent"
+            id: "RockySSHAgent"
             desc: "编写Java代码并评审优化，给出优雅的Java代码。"
-            # [内部使用的成熟框架，当前只支持SpringAi，后续扩展LangChain]
-            frame-type: "SpringAi" # SpringAi和LangChain可选
-          # [agent app 模块配置]
+            frame-type: "SpringAi"
           agent-module:
-            # [llm api key 和 访问endpoint配置]（这里就基本定义了llm提供商，目前一个app只支持单提供商，后续可能扩展）
             ai-api:
-              # [访问base url]
               base-url: "https://api.deepseek.com"
-              # [api key]
               api-key: "${DEEPSEEK_API_KEY}"
-              # [聊天llm访问端点]
               completions-path: "/v1/chat/completions"
-              # [embedding llm 访问端点]
               embeddings-path: "/v1/embeddings"
-            # [模型配置]（可配置上述对应运营商的多个模型）
             models:
-              # [model id]（唯一标识一个模型配置，后续agent会引用）
               - model-id: "model-01"
-                # [model name]（模型名称，需要对应官网的名称，当前需要填写准确）
                 model-name: "deepseek-flash"
-                # [model配置]（具体参数可配参数及其含义见文档含义）
                 model-config:
-                  # [采样温度]（0~2，越大越随机，默认 0.7）
                   temperature: 0.7
-                  # [核采样]（0~1，只从累积概率前 top-p 的 token 中采样；为空用服务端默认）
                   top-p:
-                  # [最大输出 token 数]（控制单次回答的长度上限）
                   max-tokens: 100000
-            # [agent配置]（可配置多个agent，这种是单agent）
+              - model-id: "model-02"
+                model-name: "deepseek-v4-pro"
+                model-config:
+                  temperature: 0.7
+                  top-p:
+                  max-tokens: 100000
             agents:
-              # [agent id]（agent id唯一标识一个agent，后续可能被agent workflow应用形成多agent）
-              - agent-id: "CodeWriterAgent"
-                # [agent name]
-                agent-name: "CodeWriterAgent"
-                # [agent model id] （该agent使用的llm，需要存在于上面注册的models中）
+              - agent-id: "RockySSHAgent"
+                agent-name: "RockySSHAgent"
                 agent-model-id: "model-01"
-                # [agent系统提示词]（提示词工程能有效提高agent回答质量）
                 instruction: |
                   You are a Java Code Generator.
                   Based *only* on the user's request, write Java code that fulfills the requirement.
                   Output *only* the complete Java code block, enclosed in triple backticks (```java ... ```).
-                # [agent描述]（agent的功能描述）
                 desc: "Writes initial Java code based on a specification."
-                # [agent 输出key]（多agent时后面的agent需要从这个key拿取前agent的结果）
                 output-key: "generated_code"
-              # [agent id]（唯一标识一个 agent，可被工作流引用）
-              - agent-id: "CodeReviewerAgent"
-                # [agent name]（用于日志和展示）
-                agent-name: "CodeReviewerAgent"
-                # [agent model id]（该 agent 使用的 llm，需要存在于上面注册的 models 中）
-                agent-model-id: "model-01"
-                # [agent系统提示词]（可用 {output-key?} 引用前序 Agent 的结果）
-                instruction: |
-                  You are an expert Java Code Reviewer.
-                  Your task is to provide constructive feedback on the provided code.
-                  
-                  **Code to Review:**
-                  ```java
-                  {generated_code?}
-                  ```
-                  
-                  **Review Criteria:**
-                  1.  **Correctness:** Does the code work as intended? Are there logic errors?
-                  2.  **Readability:** Is the code clear and easy to understand? Follows Java style guidelines?
-                  3.  **Efficiency:** Is the code reasonably efficient? Any obvious performance bottlenecks?
-                  4.  **Edge Cases:** Does the code handle potential edge cases or invalid inputs gracefully?
-                  5.  **Best Practices:** Does the code follow common Java best practices?
-                  
-                  **Output:**
-                  Provide your feedback as a concise, bulleted list. Focus on the most important points for improvement.
-                  If the code is excellent and requires no changes, simply state: "No major issues found."
-                  Output *only* the review comments or the "No major issues" statement.
-                  If no code is provided above, ask the user to paste the code they want reviewed.
-                # [agent描述]（agent 的功能描述）
-                desc: "Reviews code and provides feedback."
-                # [agent 输出key]（后续 Agent 通过该 key 读取本次结果）
-                output-key: "review_comments"
-              # [agent id]（唯一标识一个 agent，可被工作流引用）
-              - agent-id: "CodeRefactorerAgent"
-                # [agent name]（用于日志和展示）
-                agent-name: "CodeRefactorerAgent"
-                # [agent model id]（该 agent 使用的 llm，需要存在于上面注册的 models 中）
-                agent-model-id: "model-01"
-                # [agent系统提示词]（可用 {output-key?} 引用前序 Agent 的结果）
-                instruction: |
-                  You are a Java Code Refactoring AI.
-                  Your goal is to improve the given Java code based on the provided review comments.
-                  
-                  **Original Code:**
-                  ```java
-                  {generated_code?}
-                  ```
-                  
-                  **Review Comments:**
-                  {review_comments?}
-                  
-                  **Task:**
-                  Carefully apply the suggestions from the review comments to refactor the original code.
-                  If the review comments state "No major issues found," return the original code unchanged.
-                  Ensure the final code is complete, functional, and includes necessary imports and docstrings.
-                  
-                  **Output:**
-                  Output *only* the final, refactored Java code block, enclosed in triple backticks (```java ... ```).
-                  If the code or review comments are missing above, ask the user to provide them.
-                  Do not add any other text before or after the code block.
-                # [agent描述]（agent 的功能描述）
-                desc: "Refactors code based on review comments."
-                # [agent 输出key]（后续 Agent 通过该 key 读取本次结果）
-                output-key: "refactored_code"
-            # [MCP 工具配置]（按传输方式分组，均可选；未配置则不启用对应工具）
             tool-mcp:
-              # [SSE 远程 MCP]（通过 SSE 长连接接入远程工具服务）
               sse:
-                # [工具服务名称]（仅用于日志标识）
                 - name: "baidu-ai-search"
-                  # [服务基础地址]（协议 + 域名 + 端口）
                   base-uri: "https://appbuilder.baidu.com/v2/ai_search/mcp/"
-                  # [SSE 端点]（可带查询参数，如 api_key）
                   sse-endpoint: "sse?api_key=${BAIDU_AI_SEARCH_API_KEY}"
-                  # [请求超时]（毫秒）
                   request-timeout: 5000
-              # [stdio 本地进程 MCP]（配置 command/args/env；为空表示不启用）
               stdio:
-              # [Streamable HTTP MCP]（通过 HTTP 流式接入远程工具服务）
               stream-http:
-                # [工具服务名称]（仅用于日志标识）
                 - name: any-search
-                  # [服务地址]
                   uri: "https://api.anysearch.com"
-                  # [HTTP 端点]
                   http-endpoint: "/mcp"
-                  # [访问密钥]
                   api-key: "${ANYSEARCH_API_KEY}"
-                  # [连接超时]（秒）
                   connect-timeout: 10
-                  # [请求超时]（秒）
                   request-timeout: 30
-              # [本地 MCP]（值为 Spring Bean 名，对应 ToolCallbackProvider）
               local:
-                # [本地工具提供者 Bean 名]
                 - name: "myToolCallbackProvider"
-            # [Agent 工作流配置]（由多个单 Agent 或工作流组合而成）
-            agent-workflows:
-              # [工作流名称]（用于展示）
-              - agent-workflow-name: "CodePipelineAgent"
-                # [工作流 id]（唯一标识，可被其他工作流引用）
-                agent-id: "CodePipelineAgent"
-                # [工作流描述]
-                desc: "Executes a sequence of code writing, reviewing, and refactoring."
-                # [工作流类型]（sequential 顺序 / parallel 并行 / loop 循环）
-                type: "sequential"
-                # [子 Agent 列表]（引用上面 agents 或已定义的工作流 id）
-                sub-agents:
-                  - "CodeWriterAgent"
-                  - "CodeReviewerAgent"
-                  - 'CodeRefactorerAgent'
-                # [最大循环次数]（仅 loop 类型生效）
-                max-iterations: 3
-            # [Runner 装配配置]（决定为哪些 Agent / 工作流创建可调用的 Runner）
             runner-config:
-              # [装配策略]（main=只装配 main 指定的；all=装配所有 Agent 和工作流）
               armory-strategy: "all" # Runner装配策略为: main和all，其中main装配main字段指向的agent，all装配所有出现的agent的
-              # [main 策略下指定的 Agent id]（armory-strategy=main 时生效）
               main: "CodeWriterAgent" # 如果组装策略为main，就只组装这个agent
-              # [ADK 插件列表]（值为 Spring Bean 名，按顺序加载）
               plugins:
-                # [运行轨迹插件]（打印用户消息、Agent 名称/描述、当前模型）
                 - "AgentRunningTracePlugin"
-                # [ADK 官方日志插件]（打印完整生命周期日志）
                 - "AgentLogPlugin"

@@ -5,7 +5,7 @@ import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.Envelope;
 import cn.syo.types.ws.WsMessage;
-import cn.syo.types.ws.stoc.ServerError;
+import cn.syo.types.ws.stoc.ServerErrorMessage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -67,7 +67,7 @@ public class WsReceiver {
 
         } catch (Exception e) {
             log.error("❌ 处理 {} 失败", envelope.type(), e);
-            wsSender.send(session, new ServerError("internal_error", "服务端处理失败"));
+            wsSender.send(session, new ServerErrorMessage("internal_error", "服务端处理失败"));
         }
     }
 

@@ -125,7 +125,7 @@ if all_tables:
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
-c = canvas.Canvas("hello.pdf", pagesize=letter)
+c = canvas.Canvas("helloMessage.pdf", pagesize=letter)
 width, height = letter
 
 # Add text

@@ -1,6 +1,6 @@
 package cn.syo.trigger.ws.registry;
 
-import cn.syo.types.ws.ctos.SessionMeta;
+import cn.syo.types.ws.ctos.SessionMetaMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,7 +26,7 @@ public class ClientSession {
     /**
      * clientId对应的远程连接会话信息，<sessionkey, sessions>
      */
-    private volatile Map<String, SessionMeta> sessions = Map.of();
+    private volatile Map<String, SessionMetaMessage> sessions = Map.of();
     /**
      * 最后更新时间
      */
@@ -42,7 +42,7 @@ public class ClientSession {
      * @param newSessions 新远程连接信息列表
      * @return 旧连接socketId
      */
-    synchronized String bind(String newSocketId, Map<String, SessionMeta> newSessions) {
+    synchronized String bind(String newSocketId, Map<String, SessionMetaMessage> newSessions) {
         // 防止同一个client同时发起hello导致并发修改错误
         String oldSocketId = this.socketId;
         this.socketId = newSocketId;
@@ -55,7 +55,7 @@ public class ClientSession {
      * 更新client界面上远程连接session信息
      * @param newSessions client对应界面上的远程连接
      */
-    synchronized void updateSessions(Map<String, SessionMeta> newSessions) {
+    synchronized void updateSessions(Map<String, SessionMetaMessage> newSessions) {
         this.sessions = newSessions;
         this.lastSeen = System.currentTimeMillis();
     }
@@ -64,7 +64,7 @@ public class ClientSession {
      * 只有当 fromSocketId 仍是当前连接时才更新会话列表。
      * @return true 已应用；false 来自过期连接，已丢弃
      */
-    synchronized boolean updateSessionsIfCurrent(String fromSocketId, Map<String, SessionMeta> newSessions) {
+    synchronized boolean updateSessionsIfCurrent(String fromSocketId, Map<String, SessionMetaMessage> newSessions) {
         if (!fromSocketId.equals(this.socketId)) {
             return false;
         }
@@ -92,6 +92,6 @@ public class ClientSession {
     // 怕注解影响并发自己写getter方法
     public String clientId() { return clientId; }
     public String socketId() { return socketId; }
-    public Map<String, SessionMeta> sessions() { return sessions; }
+    public Map<String, SessionMetaMessage> sessions() { return sessions; }
     public long lastSeen() { return lastSeen; }
 }

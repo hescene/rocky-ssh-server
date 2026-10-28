@@ -1,8 +1,10 @@
 package cn.syo.trigger.ws.handler.factory;
 
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
+import cn.syo.trigger.ws.handler.impl.HelloMessageHandler;
 import cn.syo.trigger.ws.handler.impl.PongMessageHandler;
 import cn.syo.trigger.ws.handler.impl.SessionUpdateMessageHandler;
+import cn.syo.trigger.ws.handler.impl.UserMessageHandler;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -12,7 +14,7 @@ import org.springframework.stereotype.Component;
 public class DefaultWsMessageHandlerFactory {
 
     @Resource
-    private IWsMessageHandler helloMessageHandler;
+    private HelloMessageHandler helloMessageHandler;
 
     @Resource
     private SessionUpdateMessageHandler sessionUpdateMessageHandler;
@@ -20,11 +22,15 @@ public class DefaultWsMessageHandlerFactory {
     @Resource
     private PongMessageHandler pongMessageHandler;
 
+    @Resource
+    private UserMessageHandler userMessageHandler;
+
     public IWsMessageHandler getWsMessageHandler(String type) {
         return switch (type) {
             case "hello" -> helloMessageHandler;
             case "session_update" -> sessionUpdateMessageHandler;
             case "pong" -> pongMessageHandler;
+            case "user_message" -> userMessageHandler;
             default -> null;
         };
     }

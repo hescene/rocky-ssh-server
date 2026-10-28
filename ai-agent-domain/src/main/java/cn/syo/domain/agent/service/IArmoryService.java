@@ -15,4 +15,6 @@ public interface IArmoryService {
      * @param agentTables 所有Agent元信息表
      */
     void acceptArmoryAgents(List<AiAgentConfigTableVO> agentTables);
+
+    void acceptArmoryClientAgents(AiAgentConfigTableVO sshAgent, String clientId, String model);
 }
