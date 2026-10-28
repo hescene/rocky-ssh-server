@@ -13,9 +13,10 @@ thread:
         policy: CallerRunsPolicy
 
 # Agent相关WebSocket配置
-agent:
-  ws:
-    token: "${ROCKY_WS_TOKEN}"
+ai:
+  agent:
+    ws:
+      token: "${ROCKY_WS_TOKEN}"
 
 # 数据库配置；启动时配置数据库资源信息
 spring:
@@ -43,6 +44,10 @@ spring:
     connection-timeout: 30000 #数据库连接超时时间,默认30秒，即30000
     connection-test-query: SELECT 1
   type: com.zaxxer.hikari.HikariDataSource
+  task:
+    scheduling:
+      pool:
+        size: 2
 
 # MyBatis 配置【如需使用记得打开】
 #mybatis:

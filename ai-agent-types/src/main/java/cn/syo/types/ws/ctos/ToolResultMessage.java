@@ -6,6 +6,6 @@ public record ToolResultMessage(String callId, boolean ok, String output, Intege
                                 Boolean approved, String error, long durationMs) implements WsMessage {
     @Override
     public String type() {
-        return "tool-result-message";
+        return "tool_result_message";
     }
 }

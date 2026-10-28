@@ -4,7 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @Data
-@ConfigurationProperties(prefix = "agent.ws")
+@ConfigurationProperties(prefix = "ai.agent.ws")
 public class WebSocketProperties {
     /** WebSocket 端点路径，客户端会连 ws://host:port + 这个路径 */
     private String path = "/ws/agent";

@@ -1,7 +1,7 @@
-package cn.syo.trigger.ws.handler;
+package cn.syo.trigger.ws.handler.impl;
 
 import cn.syo.domain.agent.model.valobj.properties.WebSocketProperties;
-import cn.syo.trigger.ws.WsSender;
+import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.ctos.Hello;
 import cn.syo.types.ws.stoc.Welcome;
@@ -14,7 +14,7 @@ import org.springframework.web.socket.WebSocketSession;
 
 @Slf4j
 @Component
-public class HelloMessageHandler implements IWsMessageHandler{
+public class HelloMessageHandler implements IWsMessageHandler {
 
     @Resource
     private ObjectMapper objectMapper;

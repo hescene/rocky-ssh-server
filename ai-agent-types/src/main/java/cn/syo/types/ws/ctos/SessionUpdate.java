@@ -7,6 +7,6 @@ import java.util.List;
 public record SessionUpdate(List<SessionMeta> sessions) implements WsMessage {
     @Override
     public String type() {
-        return "session-update";
+        return "session_update";
     }
 }

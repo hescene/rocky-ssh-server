@@ -1,5 +1,6 @@
-package cn.syo.trigger.ws.handler;
+package cn.syo.trigger.ws.handler.impl;
 
+import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.ctos.SessionUpdate;
 import com.fasterxml.jackson.databind.ObjectMapper;

@@ -1,6 +1,9 @@
 package cn.syo.trigger.ws.registry;
 
 import cn.syo.types.ws.ctos.SessionMeta;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Map;
 
 /**
@@ -9,6 +12,9 @@ import java.util.Map;
  * @date 2026-10-27 22:54
  */
 public class ClientSession {
+
+    private Logger logger = LoggerFactory.getLogger("ClientSession");
+
     /**
      * 客户端Id
      */
@@ -69,23 +75,18 @@ public class ClientSession {
 
     /**
      * 只有当 fromSocketId 仍是当前连接时才刷新心跳时间。
-     * @return true 已应用；false 来自过期连接
      */
-    synchronized boolean touchIfCurrent(String fromSocketId) {
+    synchronized void touchIfCurrent(String fromSocketId) {
         if (!fromSocketId.equals(this.socketId)) {
-            return false;
+            logger.info("🔔 旧连接的心跳，已忽略!");
+            return;
         }
         this.lastSeen = System.currentTimeMillis();
-        return true;
     }
 
     /** 心跳判定：只读，不需要加锁 */
-    boolean isStale(long now, long idleTimeoutMs) {
+    public boolean isStale(long now, long idleTimeoutMs) {
         return now - lastSeen > idleTimeoutMs;
-    }
-
-    void touch() {
-        this.lastSeen = System.currentTimeMillis();
     }
 
     // 怕注解影响并发自己写getter方法

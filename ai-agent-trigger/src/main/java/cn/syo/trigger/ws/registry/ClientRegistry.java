@@ -117,7 +117,7 @@ public class ClientRegistry {
 
     public void touch(WebSocketSession rawSession) {
         ClientSession client = clientOf(rawSession);
-        if (client != null) client.touch();
+        if (client != null) client.touchIfCurrent(client.socketId());
     }
 
     /** 主动给某个客户端发消息 */
@@ -140,7 +140,41 @@ public class ClientRegistry {
         return first.map(clientSession -> socketToWebSocketSession.get(clientSession.socketId())).orElse(null);
     }
 
-    private void closeQuietly(WebSocketSession session) {
+    public void sweepUnregistered() {
+
+        log.info("♻️ 当前轮连接快照个数: {}", socketToWebSocketSession.size());
+
+        HashSet<String> registered = new HashSet<>(clientToClientSession.values().stream().map(ClientSession::socketId).toList());
+
+        // 阶段一：只做筛选，绝不改集合
+        List<Map.Entry<String, WebSocketSession>> candidates = socketToWebSocketSession.entrySet()
+                .stream()
+                .filter(e -> !registered.contains(e.getKey()))
+                .toList();
+
+        // 阶段二：逐个原子摘除，摘到才关
+        int closed = 0;
+        for (Map.Entry<String, WebSocketSession> e : candidates) {
+            String socketId = e.getKey();
+            WebSocketSession session = e.getValue();
+            synchronized (socketId.intern()) {
+                HashSet<String> registeredSessions = new HashSet<>(clientToClientSession.values().stream().map(ClientSession::socketId).toList());
+
+                if (!registeredSessions.contains(socketId)) {
+                    if (!socketToWebSocketSession.remove(socketId, session)) {
+                        continue;
+                    }
+                }
+
+                closeQuietly(session);          // 不在任何锁内
+                closed++;
+                log.info("♻️ 清理残留连接: socketId={}", socketId);
+            }
+        }
+        log.info("♻️ 当前轮清理残留连接个数: {}", closed);
+    }
+
+    public void closeQuietly(WebSocketSession session) {
         if (session == null) return;
         try {
             session.close(CloseStatus.NORMAL);
@@ -149,5 +183,24 @@ public class ClientRegistry {
         }
     }
 
+    public Map<String, ClientSession> all() {
+        return clientToClientSession;
+    }
 
+    public void close(String clientId) {
+        synchronized (clientId.intern()) {
+            ClientSession clientSession = clientToClientSession.get(clientId);
+            if (clientSession == null) {
+                return ;
+            }
+
+            WebSocketSession webSocketSession = socketToWebSocketSession.get(clientSession.socketId());
+            if (webSocketSession == null) {
+                return ;
+            }
+
+            closeQuietly(webSocketSession);
+            detach(webSocketSession.getId());
+        }
+    }
 }

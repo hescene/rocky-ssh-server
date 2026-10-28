@@ -1,7 +1,8 @@
 package cn.syo.trigger.ws;
 
-import cn.syo.trigger.ws.handler.DefaultWsMessageHandlerFactory;
+import cn.syo.trigger.ws.handler.factory.DefaultWsMessageHandlerFactory;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
+import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.Envelope;
 import cn.syo.types.ws.WsMessage;
 import cn.syo.types.ws.stoc.ServerError;
@@ -21,6 +22,9 @@ public class WsReceiver {
 
     @Resource
     private WsSender wsSender;
+
+    @Resource
+    private ClientRegistry clientRegistry;
 
     @Resource
     private DefaultWsMessageHandlerFactory defaultWsMessageHandlerFactory;
@@ -58,6 +62,8 @@ public class WsReceiver {
             }
 
             wsMessageHandler.handleMessage(session, payload);
+            // 每次消息处理都更新一下心跳
+            clientRegistry.touch(session);
 
         } catch (Exception e) {
             log.error("❌ 处理 {} 失败", envelope.type(), e);
