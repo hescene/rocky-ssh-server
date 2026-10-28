@@ -1,6 +1,7 @@
 package cn.syo.trigger.ws;
 
 import cn.syo.trigger.ws.handler.DefaultWsMessageHandlerFactory;
+import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.types.ws.Envelope;
 import cn.syo.types.ws.WsMessage;
 import cn.syo.types.ws.stoc.ServerError;
@@ -49,7 +50,15 @@ public class WsReceiver {
         }
 
         try {
-            defaultWsMessageHandlerFactory.getWsMessageHandler(envelope.type()).handleMessage(session, payload);
+            IWsMessageHandler wsMessageHandler = defaultWsMessageHandlerFactory.getWsMessageHandler(envelope.type());
+
+            if (wsMessageHandler == null) {
+                log.warn("⚠️ 未知消息类型!已忽略。");
+                return;
+            }
+
+            wsMessageHandler.handleMessage(session, payload);
+
         } catch (Exception e) {
             log.error("❌ 处理 {} 失败", envelope.type(), e);
             wsSender.send(session, new ServerError("internal_error", "服务端处理失败"));

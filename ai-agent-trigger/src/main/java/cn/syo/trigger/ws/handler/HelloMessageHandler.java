@@ -2,6 +2,7 @@ package cn.syo.trigger.ws.handler;
 
 import cn.syo.domain.agent.model.valobj.properties.WebSocketProperties;
 import cn.syo.trigger.ws.WsSender;
+import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.ctos.Hello;
 import cn.syo.types.ws.stoc.Welcome;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -22,7 +23,7 @@ public class HelloMessageHandler implements IWsMessageHandler{
     private WebSocketProperties webSocketProperties;
 
     @Resource
-    private WsSender wsSender;
+    private ClientRegistry clientRegistry;
 
     @Override
     public void handleMessage(WebSocketSession session, String payload) {
@@ -32,13 +33,19 @@ public class HelloMessageHandler implements IWsMessageHandler{
             hello = objectMapper.readValue(payload, Hello.class);
         } catch (JsonProcessingException e) {
             log.error("❌ Hello Message 处理失败：{}", "JSON序列化失败");
+            return ;
         }
+
+        clientRegistry.bind(hello.clientId(), session, hello.sessions());
 
         int sessionCount = hello.sessions() == null ? 0 : hello.sessions().size();
         log.info("hello: clientId={}, protocol={}, sessions={}",
                 hello.clientId(), hello.protocolVersion(), sessionCount);
 
-        // 回复welcome信息
-        wsSender.send(session, new Welcome("rocky-ssh-server/1.0", webSocketProperties.getHeartbeatSeconds()));
+        // 走注册表发，确保用的是装饰后的 session
+        if (!clientRegistry.send(hello.clientId(), new Welcome("rocky-ssh-server/1.0",
+                webSocketProperties.getHeartbeatSeconds()))) {
+            log.warn("welcome 发送失败: clientId={}", hello.clientId());
+        }
     }
 }

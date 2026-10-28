@@ -1,0 +1,96 @@
+package cn.syo.trigger.ws.registry;
+
+import cn.syo.types.ws.ctos.SessionMeta;
+import java.util.Map;
+
+/**
+ * @author syo
+ * @description 保存client-socket-[session（指的是客户端的远程连接session）]的关系存储
+ * @date 2026-10-27 22:54
+ */
+public class ClientSession {
+    /**
+     * 客户端Id
+     */
+    private final String clientId;
+    /**
+     * socketId（一个客户端Id和内部的socketId一一对应）
+     */
+    private volatile String socketId;
+    /**
+     * clientId对应的远程连接会话信息，<sessionkey, sessions>
+     */
+    private volatile Map<String, SessionMeta> sessions = Map.of();
+    /**
+     * 最后更新时间
+     */
+    private volatile long lastSeen = System.currentTimeMillis();
+
+    public ClientSession(String clientId) {
+        this.clientId = clientId;
+    }
+
+    /**
+     * client新建socket连接
+     * @param newSocketId 新socket连接
+     * @param newSessions 新远程连接信息列表
+     * @return 旧连接socketId
+     */
+    synchronized String bind(String newSocketId, Map<String, SessionMeta> newSessions) {
+        // 防止同一个client同时发起hello导致并发修改错误
+        String oldSocketId = this.socketId;
+        this.socketId = newSocketId;
+        this.sessions = newSessions;
+        this.lastSeen = System.currentTimeMillis();
+        return oldSocketId;
+    }
+
+    /**
+     * 更新client界面上远程连接session信息
+     * @param newSessions client对应界面上的远程连接
+     */
+    synchronized void updateSessions(Map<String, SessionMeta> newSessions) {
+        this.sessions = newSessions;
+        this.lastSeen = System.currentTimeMillis();
+    }
+
+    /**
+     * 只有当 fromSocketId 仍是当前连接时才更新会话列表。
+     * @return true 已应用；false 来自过期连接，已丢弃
+     */
+    synchronized boolean updateSessionsIfCurrent(String fromSocketId, Map<String, SessionMeta> newSessions) {
+        if (!fromSocketId.equals(this.socketId)) {
+            return false;
+        }
+        this.sessions = newSessions;
+        this.lastSeen = System.currentTimeMillis();
+        return true;
+    }
+
+    /**
+     * 只有当 fromSocketId 仍是当前连接时才刷新心跳时间。
+     * @return true 已应用；false 来自过期连接
+     */
+    synchronized boolean touchIfCurrent(String fromSocketId) {
+        if (!fromSocketId.equals(this.socketId)) {
+            return false;
+        }
+        this.lastSeen = System.currentTimeMillis();
+        return true;
+    }
+
+    /** 心跳判定：只读，不需要加锁 */
+    boolean isStale(long now, long idleTimeoutMs) {
+        return now - lastSeen > idleTimeoutMs;
+    }
+
+    void touch() {
+        this.lastSeen = System.currentTimeMillis();
+    }
+
+    // 怕注解影响并发自己写getter方法
+    public String clientId() { return clientId; }
+    public String socketId() { return socketId; }
+    public Map<String, SessionMeta> sessions() { return sessions; }
+    public long lastSeen() { return lastSeen; }
+}

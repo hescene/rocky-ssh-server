@@ -26,3 +26,12 @@ websocat -v "ws://localhost:8080/ws/agent"
 
 # 版本不符
 # {"v":2,"type":"hello","id":"4","protocolVersion":2,"clientId":"c"}
+
+## 第六节测试
+
+# websocat "ws://localhost:8080/ws/agent?token=${ROCKY_WS_TOKEN}"
+
+# {"v":1,"type":"hello","id":"1","protocolVersion":1,"clientId":"c1","sessions":[{"sessionKey":"t1","name":"prod","connectionName":"prod-web-01","cwd":"/Users/example"}]}
+
+
+# {"v":1,"type":"session_update","id":"2","sessions":[{"sessionKey":"t3","name":"staging","connectionName":"bastion","cwd":"/root"}]}

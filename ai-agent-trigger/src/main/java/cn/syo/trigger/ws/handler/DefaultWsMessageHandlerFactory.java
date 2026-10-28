@@ -11,10 +11,14 @@ public class DefaultWsMessageHandlerFactory {
     @Resource
     private IWsMessageHandler helloMessageHandler;
 
+    @Resource
+    private SessionUpdateMessageHandler sessionUpdateMessageHandler;
+
     public IWsMessageHandler getWsMessageHandler(String type) {
         return switch (type) {
             case "hello" -> helloMessageHandler;
-            default -> throw new IllegalStateException("Unexpected value: " + type);
+            case "session-update" -> sessionUpdateMessageHandler;
+            default -> null;
         };
     }
 }
