@@ -23,12 +23,6 @@ public class RootArmoryNode extends AbstractArmorySupport {
     @Resource
     AiApiArmoryNode aiApiArmoryNode;
 
-    /**
-     * @param requestParameter 装配请求参数
-     * @param dynamicContext   动态上下文
-     * @return 如果不需要继续路由则返回结果，否则路由到下一个节点
-     * @throws Exception 异常
-     */
     @Override
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         log.info("🛠 root 节点开始装配...");
@@ -36,15 +30,8 @@ public class RootArmoryNode extends AbstractArmorySupport {
         return router(requestParameter, dynamicContext);
     }
 
-    /**
-     * @param requestParameter 装配请求参数
-     * @param dynamicContext   上下文
-     * @return 下一个装配节点
-     * @throws Exception 异常
-     */
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
-        log.info("🔀 路由到下一个装配节点...");
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return aiApiArmoryNode;
     }
 }

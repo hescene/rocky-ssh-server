@@ -9,6 +9,11 @@ import org.springframework.scheduling.annotation.EnableAsync;
 
 import java.util.concurrent.*;
 
+/**
+ * @author syo
+ * @description 线程池配置
+ * @date 2026-11-04 01:36
+ */
 @Slf4j
 @EnableAsync
 @Configuration

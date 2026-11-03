@@ -1,21 +1,23 @@
 package cn.syo.trigger.http;
 
 import cn.syo.api.IAgentService;
+import cn.syo.api.dto.req.SshChatReqDTO;
 import cn.syo.api.dto.req.UserChatReqDTO;
-import cn.syo.api.dto.req.UserSessionDTO;
+import cn.syo.api.dto.req.ClientSessionReqDTO;
 import cn.syo.api.dto.resp.AgentAppInfoDTO;
 import cn.syo.api.dto.resp.AgentInfoDTO;
 import cn.syo.api.dto.resp.DirectoryListingDTO;
-import cn.syo.api.dto.resp.SessionInfoDTO;
-import cn.syo.api.dto.resp.UserChatRespDTO;
+import cn.syo.api.dto.resp.SessionInfoRespDTO;
 import cn.syo.api.response.Response;
+import cn.syo.domain.agent.adapter.ISshChatServiceAdapter;
 import cn.syo.domain.agent.model.entity.ChatCommandEntity;
-import cn.syo.domain.agent.model.entity.ChatResultEntity;
+import cn.syo.domain.agent.model.entity.SshChatCommandEntity;
 import cn.syo.domain.agent.model.entity.StreamChatResultEntity;
 import cn.syo.domain.agent.model.valobj.AiAgentConfigTableVO;
-import cn.syo.domain.agent.model.valobj.UserSessionVO;
+import cn.syo.domain.agent.model.valobj.ClientSessionVO;
 import cn.syo.domain.agent.model.valobj.properties.AiAgentAutoConfigProperty;
 import cn.syo.domain.agent.service.IChatService;
+import cn.syo.domain.agent.service.tool.ToolCallCanceller;
 import cn.syo.domain.agent.service.workspace.WorkspaceRegistry;
 import cn.syo.domain.file.service.IFilesUploadService;
 import cn.syo.types.enums.ResponseCode;
@@ -23,13 +25,13 @@ import com.google.adk.sessions.Session;
 import io.jsonwebtoken.lang.Collections;
 import io.netty.util.internal.StringUtil;
 import io.reactivex.rxjava3.disposables.Disposable;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import javax.annotation.Resource;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -54,13 +56,19 @@ public class AgentServiceController implements IAgentService {
     private static final String PDF_MIME = "application/pdf";
 
     @Resource
-    AiAgentAutoConfigProperty aiAgentAutoConfigProperty;
+    private AiAgentAutoConfigProperty aiAgentAutoConfigProperty;
 
     @Resource
-    IChatService chatService;
+    private ISshChatServiceAdapter sshChatServiceAdapter;
 
     @Resource
-    IFilesUploadService filesUploadService;
+    private IFilesUploadService filesUploadService;
+
+    @Resource
+    private IChatService chatService;
+
+    @Resource
+    private ToolCallCanceller toolCallCanceller;
 
     @RequestMapping(value = "query_all_agent_app_info", method = RequestMethod.GET)
     @Override
@@ -141,41 +149,53 @@ public class AgentServiceController implements IAgentService {
         }
     }
 
-    @RequestMapping(value = "query_user_session", method = RequestMethod.POST)
+    @RequestMapping(value = "query_client_session", method = RequestMethod.POST)
     @Override
-    public Response<List<SessionInfoDTO>> queryUserSession(@RequestBody UserSessionDTO userSessionDTO) {
+    public Response<List<SessionInfoRespDTO>> queryClientSession(@RequestBody ClientSessionReqDTO clientSessionReqDTO) {
         try {
-            List<Session> userSessions = chatService.getUserSessions(UserSessionVO
+            List<Session> userSessions = chatService.getClientSessions(ClientSessionVO
                     .builder()
-                    .agentAppId(userSessionDTO.getAppId())
-                    .agentId(userSessionDTO.getAgentId())
-                    .userId(userSessionDTO.getUserId()).build());
-            List<SessionInfoDTO> result = java.util.Collections.emptyList();
+                    .appId(clientSessionReqDTO.getAppId())
+                    .clientId(clientSessionReqDTO.getClientId())
+                    .build());
+            List<SessionInfoRespDTO> result = java.util.Collections.emptyList();
 
             if (!Collections.isEmpty(userSessions)) {
                 result = userSessions.stream()
-                        .map(x -> SessionInfoDTO.builder()
-                                .appId(userSessionDTO.getAppId())
-                                .agentId(userSessionDTO.getAgentId())
-                                .userId(userSessionDTO.getUserId())
+                        .map(x -> SessionInfoRespDTO.builder()
+                                .appId(clientSessionReqDTO.getAppId())
+                                .agentId(clientSessionReqDTO.getAgentId())
+                                .userId(clientSessionReqDTO.getClientId())
                                 .sessionId(x.id())
                                 .lastUpdateTime(x.getLastUpdateTimeAsDouble())
                                 .build())
                         .toList();
             }
 
-            return Response.<List<SessionInfoDTO>>builder()
+            return Response.<List<SessionInfoRespDTO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(result)
                     .build();
         } catch (Exception e) {
             log.error("❌ 查询智能体应用Agent Session列表失败", e);
-            return Response.<List<SessionInfoDTO>>builder()
+            return Response.<List<SessionInfoRespDTO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(ResponseCode.UN_ERROR.getInfo())
                     .build();
         }
+    }
+
+    @RequestMapping(value = "remove_client_session", method = RequestMethod.DELETE)
+    @Override
+    public Response<Boolean> removeClientSession(@RequestParam String appId, @RequestParam String agentId, @RequestParam String clientId, @RequestParam String sessionId) {
+        boolean result = chatService.removeClientSession(appId, agentId, clientId, sessionId);
+
+        return Response.<Boolean>builder()
+                .code(ResponseCode.SUCCESS.getCode())
+                .info(ResponseCode.SUCCESS.getInfo())
+                .data(result)
+                .build();
     }
 
     @RequestMapping(value = "query_directories", method = RequestMethod.GET)
@@ -207,85 +227,95 @@ public class AgentServiceController implements IAgentService {
         }
     }
 
-    @RequestMapping(value = "chat", method = RequestMethod.POST)
-    @Override
-    public Response<UserChatRespDTO> chat(@RequestBody UserChatReqDTO userSessionDTO) {
-
-        try {
-            // 1. 获取入参
-            Boolean isStreamChat = userSessionDTO.getStream();
-            String appId = userSessionDTO.getAppId();
-            String agentId = userSessionDTO.getAgentId();
-            String userId = userSessionDTO.getUserId();
-            String sessionId = userSessionDTO.getSessionId();
-            List<String> texts = userSessionDTO.getTexts();
-            List<UserChatReqDTO.File> files = userSessionDTO.getFiles();
-            String workDir = userSessionDTO.getWorkDir();
-
-            UserChatRespDTO result = null;
-
-            // 2. 非流式才允许
-            if (!isStreamChat) {
-
-                ChatCommandEntity chatCommandEntity = getChatCommandEntity(
-                        files, appId, agentId, userId, sessionId, workDir, texts);
-
-                // sessionId为空则创建新session进行对话
-                ChatResultEntity chatResultEntity;
-                if (StringUtil.isNullOrEmpty(sessionId)) {
-                    chatResultEntity = chatService.chatWithNewSession(chatCommandEntity);
-                } else {
-                    chatResultEntity = chatService.chatWithSpecificSession(chatCommandEntity);
-                }
-
-                if (chatResultEntity != null) {
-                    result = new UserChatRespDTO(appId, agentId, userId,
-                            StringUtil.isNullOrEmpty(sessionId) ? chatResultEntity.getSessionId() : sessionId,
-                            chatResultEntity.getOutputs());
-                }
-            }
-
-            return Response.<UserChatRespDTO>builder()
-                    .code(ResponseCode.SUCCESS.getCode())
-                    .info(ResponseCode.SUCCESS.getInfo())
-                    .data(result)
-                    .build();
-        } catch (Exception e) {
-            log.error("❌ 用户对话失败", e);
-            return Response.<UserChatRespDTO>builder()
-                    .code(ResponseCode.UN_ERROR.getCode())
-                    .info(e.getMessage() == null ? ResponseCode.UN_ERROR.getInfo() : e.getMessage())
-                    .build();
-        }
-    }
+//    @RequestMapping(value = "chat", method = RequestMethod.POST)
+//    @Override
+//    public Response<UserChatRespDTO> chat(@RequestBody UserChatReqDTO userSessionDTO) {
+//
+//        try {
+//            // 1. 获取入参
+//            Boolean isStreamChat = userSessionDTO.getStream();
+//            String appId = userSessionDTO.getAppId();
+//            String agentId = userSessionDTO.getAgentId();
+//            String userId = userSessionDTO.getUserId();
+//            String sessionId = userSessionDTO.getSessionId();
+//            List<String> texts = userSessionDTO.getTexts();
+//            List<UserChatReqDTO.File> files = userSessionDTO.getFiles();
+//            String workDir = userSessionDTO.getWorkDir();
+//
+//            UserChatRespDTO result = null;
+//
+//            // 2. 非流式才允许
+//            if (!isStreamChat) {
+//
+//                SshChatCommandEntity chatCommandEntity = getSsChatCommandEntity(
+//                        files, appId, agentId, userId, userId, sessionId, workDir, texts);
+//
+//                // sessionId为空则创建新session进行对话
+//                ChatResultEntity chatResultEntity;
+//                if (StringUtil.isNullOrEmpty(sessionId)) {
+//                    chatResultEntity = chatService.chatWithNewSession(chatCommandEntity);
+//                } else {
+//                    chatResultEntity = chatService.chatWithSpecificSession(chatCommandEntity);
+//                }
+//
+//                if (chatResultEntity != null) {
+//                    result = new UserChatRespDTO(appId, agentId, userId,
+//                            StringUtil.isNullOrEmpty(sessionId) ? chatResultEntity.getSessionId() : sessionId,
+//                            chatResultEntity.getOutputs());
+//                }
+//            }
+//
+//            return Response.<UserChatRespDTO>builder()
+//                    .code(ResponseCode.SUCCESS.getCode())
+//                    .info(ResponseCode.SUCCESS.getInfo())
+//                    .data(result)
+//                    .build();
+//        } catch (Exception e) {
+//            log.error("❌ 用户对话失败", e);
+//            return Response.<UserChatRespDTO>builder()
+//                    .code(ResponseCode.UN_ERROR.getCode())
+//                    .info(e.getMessage() == null ? ResponseCode.UN_ERROR.getInfo() : e.getMessage())
+//                    .build();
+//        }
+//    }
 
     @RequestMapping(value = "stream_chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE, method = RequestMethod.POST)
     @Override
-    public ResponseEntity<SseEmitter> streamChat(@RequestBody UserChatReqDTO userSessionDTO) {
-        Boolean isStreamChat = userSessionDTO.getStream();
-        String appId = userSessionDTO.getAppId();
-        String agentId = userSessionDTO.getAgentId();
-        String userId = userSessionDTO.getUserId();
-        String sessionId = userSessionDTO.getSessionId();
-        List<String> texts = userSessionDTO.getTexts();
-        List<UserChatReqDTO.File> files = userSessionDTO.getFiles();
-        String workDir = userSessionDTO.getWorkDir();
+    public ResponseEntity<SseEmitter> streamChat(@RequestBody SshChatReqDTO sshChatReqDTO) {
+
+        // 获取聊天参数
+        Boolean isStreamChat = sshChatReqDTO.getStream();
+        String appId = sshChatReqDTO.getAppId();
+        String agentId = sshChatReqDTO.getAgentId();
+        String clientId = sshChatReqDTO.getClientId();
+        String modelId = sshChatReqDTO.getModelId();
+        String sessionId = sshChatReqDTO.getSessionId();
+        List<String> texts = sshChatReqDTO.getTexts();
+        List<UserChatReqDTO.File> files = sshChatReqDTO.getFiles();
+        String workDir = sshChatReqDTO.getWorkDir();
         SseEmitter sseEmitter = new SseEmitter(0L);
 
         try {
+            // 必须是流式聊天
             if (isStreamChat) {
-                ChatCommandEntity chatCommandEntity = getChatCommandEntity(
-                        files, appId, agentId, userId, sessionId, workDir, texts);
+                SshChatCommandEntity chatCommandEntity = getSsChatCommandEntity(
+                        files, appId, agentId, clientId, modelId, sessionId, workDir, texts);
 
                 StreamChatResultEntity streamChatResultEntity;
+                // 如果新建对话
                 if (StringUtil.isNullOrEmpty(sessionId)) {
-                    streamChatResultEntity = chatService.streamChatWithNewSession(chatCommandEntity);
+                    streamChatResultEntity = sshChatServiceAdapter.streamChatWithNewSession(chatCommandEntity);
+
+                // 如果使用老对话
                 } else {
-                    streamChatResultEntity = chatService.streamChatWithSpecificSession(chatCommandEntity);
+                    streamChatResultEntity = sshChatServiceAdapter.streamChatWithSpecificSession(chatCommandEntity);
                 }
 
+                // 流式对话处理
                 if (null != streamChatResultEntity) {
-                    send(sseEmitter, event("start", Map.of("sessionId", streamChatResultEntity.getSessionId())));
+                    // 把创建的SessionId传递给前端
+                    String adkSessionId = streamChatResultEntity.getSessionId();
+                    send(sseEmitter, event("start", Map.of("sessionId", adkSessionId)));
                     AtomicBoolean streamedPartial = new AtomicBoolean(false);
                     AtomicReference<String> finishReason = new AtomicReference<>();
                     Disposable disposable = streamChatResultEntity.getEvent()
@@ -317,10 +347,19 @@ public class AgentServiceController implements IAgentService {
                                         sseEmitter.complete();
                                     });
 
-                    // 客户端断开 / 超时 → 取消订阅，别让模型继续跑
-                    sseEmitter.onCompletion(disposable::dispose);
-                    sseEmitter.onTimeout(disposable::dispose);
-                    sseEmitter.onError(e -> disposable.dispose());
+                    // 客户端断开 / 超时 → 取消订阅，别让模型继续跑；同时取消还在等客户端结果的工具调用
+                    sseEmitter.onCompletion(() -> {
+                        disposable.dispose();
+                        toolCallCanceller.cancelBySession(adkSessionId);
+                    });
+                    sseEmitter.onTimeout(() -> {
+                        disposable.dispose();
+                        toolCallCanceller.cancelBySession(adkSessionId);
+                    });
+                    sseEmitter.onError(e -> {
+                        disposable.dispose();
+                        toolCallCanceller.cancelBySession(adkSessionId);
+                    });
 
                     return sseResponse(sseEmitter);
                 }
@@ -388,41 +427,44 @@ public class AgentServiceController implements IAgentService {
         return SseEmitter.event().data(Map.of("type", type, "data", data), MediaType.APPLICATION_JSON);
     }
 
-    private ChatCommandEntity getChatCommandEntity(List<UserChatReqDTO.File> files, String appId, String agentId,
-                                                   String userId, String sessionId, String workDir, List<String> texts) {
+    private SshChatCommandEntity getSsChatCommandEntity(List<UserChatReqDTO.File> files, String appId, String agentId,
+                                                      String clientId, String modelId, String sessionId, String workDir, List<String> texts) {
         List<ChatCommandEntity.Content.Text> textList = new ArrayList<>(texts.stream()
                 .map(ChatCommandEntity.Content.Text::new).toList());
         List<ChatCommandEntity.Content.InlineData> inlineDataList = new ArrayList<>();
 
-        for (UserChatReqDTO.File file : files) {
-            String key = file.getKey();
-            String mimeType = file.getMimeType();
+        if (!Collections.isEmpty(files)) {
+            for (UserChatReqDTO.File file : files) {
+                String key = file.getKey();
+                String mimeType = file.getMimeType();
 
-            if (!filesUploadService.exists(key)) {
-                log.error("❌ 文件不存在!");
-                continue;
-            }
-
-            try {
-                // PDF抽取成文本：当前模型（DeepSeek）不支持file/image内容块
-                if (PDF_MIME.equalsIgnoreCase(mimeType)) {
-                    String pdfText = filesUploadService.extractPdfText(key);
-                    textList.add(new ChatCommandEntity.Content.Text(StringUtils.hasText(pdfText)
-                            ? "【用户上传的PDF文件内容】\n" + pdfText
-                            : "【用户上传的PDF未能提取到文本，可能是扫描件或图片型PDF】"));
-                } else {
-                    byte[] bytes = filesUploadService.load(key).getContentAsByteArray();
-                    inlineDataList.add(new ChatCommandEntity.Content.InlineData(bytes, mimeType));
+                if (!filesUploadService.exists(key)) {
+                    log.error("❌ 文件不存在!");
+                    continue;
                 }
-            } catch (Exception e) {
-                log.error("❌ 文件加载错误!", e);
+
+                try {
+                    // PDF抽取成文本：当前模型（DeepSeek）不支持file/image内容块
+                    if (PDF_MIME.equalsIgnoreCase(mimeType)) {
+                        String pdfText = filesUploadService.extractPdfText(key);
+                        textList.add(new ChatCommandEntity.Content.Text(StringUtils.hasText(pdfText)
+                                ? "【用户上传的PDF文件内容】\n" + pdfText
+                                : "【用户上传的PDF未能提取到文本，可能是扫描件或图片型PDF】"));
+                    } else {
+                        byte[] bytes = filesUploadService.load(key).getContentAsByteArray();
+                        inlineDataList.add(new ChatCommandEntity.Content.InlineData(bytes, mimeType));
+                    }
+                } catch (Exception e) {
+                    log.error("❌ 文件加载错误!", e);
+                }
             }
         }
 
-        return ChatCommandEntity.builder()
+        return SshChatCommandEntity.builder()
                 .agentAppId(appId)
                 .agentId(agentId)
-                .userId(userId)
+                .clientId(clientId)
+                .modelId(modelId)
                 .sessionId(sessionId)
                 .workDir(workDir)
                 .textList(textList)

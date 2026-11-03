@@ -1,9 +1,13 @@
 package cn.syo.domain.agent.service.armory;
 
 import cn.bugstack.wrench.design.framework.tree.AbstractMultiThreadStrategyRouter;
+import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import cn.syo.domain.agent.model.entity.ArmoryCommandEntity;
 import cn.syo.domain.agent.model.valobj.AiAgentRegisterVO;
 import cn.syo.domain.agent.service.armory.context.DynamicContext;
+import cn.syo.domain.agent.service.armory.factory.DefaultArmoryFactory;
+import cn.syo.domain.agent.service.armory.node.RunnerArmoryNode;
+import cn.syo.domain.common.ApplicationContextVisitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -25,39 +29,24 @@ public abstract class AbstractArmorySupport extends AbstractMultiThreadStrategyR
     protected final Logger log = LoggerFactory.getLogger(AbstractArmorySupport.class);
 
     @Resource
-    protected ApplicationContext applicationContext;
+    protected ApplicationContextVisitor applicationContextVisitor;
 
     @Override
     protected void multiThread(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws ExecutionException, InterruptedException, TimeoutException {
 
     }
 
-    /**
-     * 通用的Bean注册方法
-     * @param beanName  Bean名称
-     * @param beanClass Bean类型
-     * @param <T>       Bean类型
-     */
-    protected synchronized <T> void registerBean(String beanName, Class<T> beanClass, T beanInstance) {
-        DefaultListableBeanFactory beanFactory = (DefaultListableBeanFactory) applicationContext.getAutowireCapableBeanFactory();
+    @Override
+    @SuppressWarnings("all")
+    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
+        log.info("\uD83D\uDD00 路由到下一个装配节点...");
+        Class clazz = DefaultArmoryFactory.endArmoryHandler();
 
-        // 注册Bean
-        BeanDefinitionBuilder beanDefinitionBuilder = BeanDefinitionBuilder.genericBeanDefinition(beanClass, () -> beanInstance);
-        BeanDefinition beanDefinition = beanDefinitionBuilder.getRawBeanDefinition();
-        beanDefinition.setScope(BeanDefinition.SCOPE_SINGLETON);
-
-        // 如果Bean已存在，先移除
-        if (beanFactory.containsBeanDefinition(beanName)) {
-            beanFactory.removeBeanDefinition(beanName);
+        if (clazz.isInstance(this)) {
+            return defaultStrategyHandler;
         }
-
-        // 注册新的Bean
-        beanFactory.registerBeanDefinition(beanName, beanDefinition);
-
-        log.info("\uD83D\uDCDD 成功注册Bean: {}", beanName);
+        return getNextIfNoEndNode(requestParameter, dynamicContext);
     }
 
-    protected <T> T getBean(String beanName) {
-        return (T) applicationContext.getBean(beanName);
-    }
+    protected abstract StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception;
 }

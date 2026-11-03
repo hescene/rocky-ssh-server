@@ -8,10 +8,10 @@ import cn.syo.domain.agent.service.armory.AbstractArmorySupport;
 import cn.syo.domain.agent.service.armory.context.DynamicContext;
 import cn.syo.types.common.Constants;
 import io.netty.util.internal.StringUtil;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.stereotype.Service;
-import javax.annotation.Resource;
 import java.util.List;
 
 /**
@@ -24,7 +24,7 @@ import java.util.List;
 public class AiApiArmoryNode extends AbstractArmorySupport {
 
     @Resource
-    ChatModelArmoryNode chatModelArmoryNode;
+    private ChatModelArmoryNode chatModelArmoryNode;
 
     @Override
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
@@ -35,8 +35,8 @@ public class AiApiArmoryNode extends AbstractArmorySupport {
         if (StringUtil.isNullOrEmpty(frameType) &&
                 !frameType.equals(Constants.FrameType.SPRING_AI) &&
                 !frameType.equals(Constants.FrameType.LANG_CHAIN)) {
-            log.error("✅ AiApiArmoryNode节点装配失败，原囄1�7 {}", "frameType 不合泄1�7");
-            throw new Exception("✅ AiApiArmoryNode节点装配失败，case: frameType不存在或不合泄1�7");
+            log.error("✅ AiApiArmoryNode节点装配失败，原因： {}", "frameType 不合法");
+            throw new Exception("✅ AiApiArmoryNode节点装配失败，case: frameType不存在或不合法");
         }
 
         // 2. 如果框架类型为SpringAi则构建对应的Api对象
@@ -50,7 +50,6 @@ public class AiApiArmoryNode extends AbstractArmorySupport {
                     .embeddingsPath(StringUtil.isNullOrEmpty(aiApi.getEmbeddingsPath()) ? "/v1/embeddings" : aiApi.getEmbeddingsPath())
                     .build();
             dynamicContext.setVal(DynamicContext.CONTEXT_KEY_OPEN_AI_API, openAiApi);
-            registerBean("openAiApiBean", OpenAiApi.class, openAiApi);
         }
 
         // 3. 如果是LangChain则跳过当前节炄1�7
@@ -64,8 +63,7 @@ public class AiApiArmoryNode extends AbstractArmorySupport {
     }
 
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
-        log.info("\uD83D\uDD00 路由到下一个装配节点...");
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return chatModelArmoryNode;
     }
 }

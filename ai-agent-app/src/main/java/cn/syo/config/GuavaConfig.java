@@ -6,6 +6,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * @author syo
+ * @description Guava缓存组件配置
+ * @date 2026-11-04 01:35
+ */
 @Configuration
 public class GuavaConfig {
 

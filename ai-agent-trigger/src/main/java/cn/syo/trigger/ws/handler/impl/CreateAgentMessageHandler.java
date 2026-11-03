@@ -42,7 +42,7 @@ public class CreateAgentMessageHandler implements IWsMessageHandler {
             }
 
             AiAgentConfigTableVO aiAgentConfigTableVO = aiAgentAutoConfigProperty.getTables().get("RockySSHAgent");
-            threadPoolExecutor.execute(() -> armoryService.acceptArmoryClientAgents(aiAgentConfigTableVO, createAgentMessage.clientId(), createAgentMessage.model()));
+            // threadPoolExecutor.execute(() -> armoryService.acceptArmoryClientAgents(aiAgentConfigTableVO, createAgentMessage.clientId(), createAgentMessage.model()));
 
         } catch (JsonProcessingException e) {
             log.error("❌ Hello Message 处理失败：{}", "JSON序列化失败");

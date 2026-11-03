@@ -15,7 +15,16 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AgentAppInfoDTO {
+    /**
+     * AgentApp名称
+     */
     String name;
+    /**
+     * AgentAppId
+     */
     String id;
+    /**
+     * AgentApp描述
+     */
     String desc;
 }

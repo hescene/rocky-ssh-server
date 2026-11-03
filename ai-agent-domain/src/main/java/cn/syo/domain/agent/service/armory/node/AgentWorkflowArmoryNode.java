@@ -9,10 +9,9 @@ import cn.syo.domain.agent.service.armory.context.DynamicContext;
 import cn.syo.types.common.Constants;
 import com.google.adk.agents.BaseAgent;
 import io.jsonwebtoken.lang.Collections;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-
-import javax.annotation.Resource;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -117,7 +116,7 @@ public class AgentWorkflowArmoryNode extends AbstractArmorySupport {
     }
 
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         // 1. 当前节点增加1
         ArrayList<String> initSeq = dynamicContext.getVal(DynamicContext.CONTEXT_KEY_AGENT_WORKFLOW_INIT_SEQ);
         AtomicInteger current = dynamicContext.getVal(DynamicContext.CONTEXT_KEY_AGENT_WORKFLOW_INIT_CURRENT);
@@ -137,9 +136,9 @@ public class AgentWorkflowArmoryNode extends AbstractArmorySupport {
 
         log.info("\uD83D\uDD00 路由到下一个装配节点...");
         return switch (workflowType) {
-            case (Constants.WorkFlowType.SEQUENTIAL) -> getBean("sequentialAgentArmoryNode");
-            case (Constants.WorkFlowType.Parallel) -> getBean("parallelAgentArmoryNode");
-            case (Constants.WorkFlowType.LOOP) -> getBean("loopAgentArmoryNode");
+            case (Constants.WorkFlowType.SEQUENTIAL) -> applicationContextVisitor.getBean("sequentialAgentArmoryNode");
+            case (Constants.WorkFlowType.Parallel) -> applicationContextVisitor.getBean("parallelAgentArmoryNode");
+            case (Constants.WorkFlowType.LOOP) -> applicationContextVisitor.getBean("loopAgentArmoryNode");
             default -> runnerArmoryNode;
         };
     }

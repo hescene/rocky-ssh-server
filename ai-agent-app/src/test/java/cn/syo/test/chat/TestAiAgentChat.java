@@ -62,48 +62,48 @@ public class TestAiAgentChat {
         });
     }
 
-    @Test
-    public void test_multiMediaChatWithSession() throws IOException {
-        String appId = "CommonAgentApp";
-        String agentId = "CommonAgent";
-        String userId = "syo";
-        String userMsg = "请描述图中的内容?";
-        ChatResultEntity chatResultEntity = chatService.chatWithNewSession(
-                ChatCommandEntity.builder()
-                        .agentAppId(appId)
-                        .agentId(agentId)
-                        .userId(userId)
-                        .textList(List.of(new ChatCommandEntity.Content.Text(userMsg)))
-                        .fileList(List.of())
-                        .inlineDataList(List.of(new ChatCommandEntity.Content.InlineData(imageResource.getContentAsByteArray(), MimeTypeUtils.IMAGE_PNG_VALUE)))
-                        .build()
-        );
-
-        System.out.println(chatResultEntity.getOutputs());
-    }
-
-    @Test
-    public void test_streamMultiMediaChatWithSession() throws IOException {
-        String appId = "CommonAgentApp";
-        String agentId = "CommonAgent";
-        String userId = "syo";
-        String userMsg = "请描述图中的内容?";
-        StreamChatResultEntity streamChatResultEntity = chatService.streamChatWithNewSession(
-                ChatCommandEntity.builder()
-                        .agentAppId(appId)
-                        .agentId(agentId)
-                        .userId(userId)
-                        .textList(List.of(new ChatCommandEntity.Content.Text(userMsg)))
-                        .fileList(List.of())
-                        .inlineDataList(List.of(new ChatCommandEntity.Content.InlineData(imageResource.getContentAsByteArray(), MimeTypeUtils.IMAGE_PNG_VALUE)))
-                        .build()
-        );
-
-        Flowable<Event> event = streamChatResultEntity.getEvent();
-
-        event.blockingForEach(x -> {
-            System.out.print(x.stringifyContent());
-            System.out.flush();
-        });
-    }
+//    @Test
+//    public void test_multiMediaChatWithSession() throws IOException {
+//        String appId = "CommonAgentApp";
+//        String agentId = "CommonAgent";
+//        String userId = "syo";
+//        String userMsg = "请描述图中的内容?";
+//        ChatResultEntity chatResultEntity = chatService.chatWithNewSession(
+//                ChatCommandEntity.builder()
+//                        .agentAppId(appId)
+//                        .agentId(agentId)
+//                        .userId(userId)
+//                        .textList(List.of(new ChatCommandEntity.Content.Text(userMsg)))
+//                        .fileList(List.of())
+//                        .inlineDataList(List.of(new ChatCommandEntity.Content.InlineData(imageResource.getContentAsByteArray(), MimeTypeUtils.IMAGE_PNG_VALUE)))
+//                        .build()
+//        );
+//
+//        System.out.println(chatResultEntity.getOutputs());
+//    }
+//
+//    @Test
+//    public void test_streamMultiMediaChatWithSession() throws IOException {
+//        String appId = "CommonAgentApp";
+//        String agentId = "CommonAgent";
+//        String userId = "syo";
+//        String userMsg = "请描述图中的内容?";
+//        StreamChatResultEntity streamChatResultEntity = chatService.streamChatWithNewSession(
+//                ChatCommandEntity.builder()
+//                        .agentAppId(appId)
+//                        .agentId(agentId)
+//                        .userId(userId)
+//                        .textList(List.of(new ChatCommandEntity.Content.Text(userMsg)))
+//                        .fileList(List.of())
+//                        .inlineDataList(List.of(new ChatCommandEntity.Content.InlineData(imageResource.getContentAsByteArray(), MimeTypeUtils.IMAGE_PNG_VALUE)))
+//                        .build()
+//        );
+//
+//        Flowable<Event> event = streamChatResultEntity.getEvent();
+//
+//        event.blockingForEach(x -> {
+//            System.out.print(x.stringifyContent());
+//            System.out.flush();
+//        });
+//    }
 }

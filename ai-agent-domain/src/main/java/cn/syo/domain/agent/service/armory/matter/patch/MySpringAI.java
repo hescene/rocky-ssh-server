@@ -1,5 +1,6 @@
 package cn.syo.domain.agent.service.armory.matter.patch;
 
+import cn.syo.domain.agent.service.tool.ToolContextKeys;
 import cn.syo.domain.agent.service.workspace.WorkspaceRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.adk.models.BaseLlm;
@@ -315,17 +316,31 @@ public class MySpringAI extends BaseLlm {
                 ? new HashMap<>()
                 : new HashMap<>(runtimeOptions.getToolContext());
         toolContext.put(WorkspaceRegistry.TOOL_CONTEXT_KEY, workspaceOf(llmRequest));
+        // 客户端 id / ADK 会话 id 透传给工具，WebSocket 工具调用靠它找到目标客户端
+        String clientId = labelOf(llmRequest, ToolContextKeys.LABEL_CLIENT_ID);
+        if (clientId != null) {
+            toolContext.put(ToolContextKeys.CLIENT_ID, clientId);
+        }
+        String sessionId = labelOf(llmRequest, ToolContextKeys.LABEL_SESSION_ID);
+        if (sessionId != null) {
+            toolContext.put(ToolContextKeys.SESSION_ID, sessionId);
+        }
         runtimeOptions.setToolContext(toolContext);
 
         return new Prompt(prompt.getInstructions(), runtimeOptions);
     }
 
     private String workspaceOf(LlmRequest llmRequest) {
+        String workDir = labelOf(llmRequest, WorkspaceRegistry.LABEL_KEY);
+        return workDir == null ? WorkspaceRegistry.defaultRoot().toString() : workDir;
+    }
+
+    private static String labelOf(LlmRequest llmRequest, String key) {
         return llmRequest.config()
                 .flatMap(GenerateContentConfig::labels)
-                .map(labels -> labels.get(WorkspaceRegistry.LABEL_KEY))
-                .filter(workDir -> workDir != null && !workDir.isBlank())
-                .orElseGet(() -> WorkspaceRegistry.defaultRoot().toString());
+                .map(labels -> labels.get(key))
+                .filter(value -> value != null && !value.isBlank())
+                .orElse(null);
     }
 
     private static FinishReason toAdkFinishReason(String rawFinishReason) {

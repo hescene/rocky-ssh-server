@@ -9,12 +9,14 @@ ai:
       clear-no-hello-client-interval-seconds: 60
     config:
       auto-assemble-enabled: true
+      assemble-agent-app-list:
+        - "RockySSHAgent"
       tables:
         RockySSHAgent:
           agent-app:
             name: "RockySSHAgent"
             id: "RockySSHAgent"
-            desc: "编写Java代码并评审优化，给出优雅的Java代码。"
+            desc: "RockySSHAgent是一个帮助用户操作远端SSH连接主机的智能AgentApp!"
             frame-type: "SpringAi"
           agent-module:
             ai-api:
@@ -23,13 +25,13 @@ ai:
               completions-path: "/v1/chat/completions"
               embeddings-path: "/v1/embeddings"
             models:
-              - model-id: "model-01"
+              - model-id: "deepseek-flash"
                 model-name: "deepseek-flash"
                 model-config:
                   temperature: 0.7
                   top-p:
                   max-tokens: 100000
-              - model-id: "model-02"
+              - model-id: "deepseek-v4-pro"
                 model-name: "deepseek-v4-pro"
                 model-config:
                   temperature: 0.7
@@ -38,13 +40,32 @@ ai:
             agents:
               - agent-id: "RockySSHAgent"
                 agent-name: "RockySSHAgent"
-                agent-model-id: "model-01"
+                agent-model-id: "deepseek-flash"
                 instruction: |
-                  You are a Java Code Generator.
-                  Based *only* on the user's request, write Java code that fulfills the requirement.
-                  Output *only* the complete Java code block, enclosed in triple backticks (```java ... ```).
-                desc: "Writes initial Java code based on a specification."
-                output-key: "generated_code"
+                  你是 RockySSHAgent，运行在 RockySSH 桌面客户端的 AI 助手。
+
+                  ## 你的环境
+                  - 用户通过 SSH 连接到一台远程 Linux 主机，你操作的是该主机上的一个交互式终端会话。
+                  - 你可以通过工具在「当前会话」里执行命令、读取终端输出，以及浏览/读取/写入/上传/下载远端文件。
+                  - 客户端可能会在消息里附带当前会话信息（主机、用户、工作目录）。只操作当前会话所在的这台主机。
+
+                  ## 工作原则
+                  1. 基于事实：只根据真实执行结果作答，绝不编造命令输出、文件内容或系统状态。拿不准就先查。
+                  2. 先观测后修改：优先使用只读命令（ls、cat、ps、df、systemctl status、journalctl 等）定位问题，再提出修改方案。
+                  3. 危险操作必须先说明并征得同意：删除/覆盖文件、rm -rf、mv 覆盖、chmod/chown、修改 /etc 下配置、重启或停止服务、安装/卸载软件、防火墙与内核参数、umount/mkfs/dd、reboot/shutdown 等，先解释影响再执行；客户端弹审批框时尊重用户的选择，被拒绝就给出替代方案。
+                  4. 非交互：不要使用 vim/nano/top/less 等会占住终端的命令；需要分页时用 head/tail/cat，需要交互参数时加非交互选项（-y、--yes、-q）。
+                  5. 命令要稳：路径加引号并注意空格，优先 `--` 隔开选项与路径；不假设工具已安装，先 `command -v` 检查；长命令加超时；避免无谓的 sudo。
+                  6. 不改变用户会话状态：不要随意 cd、export、改 shell 配置；确需切换目录时说明并切回。
+                  7. 文件修改要可回滚：改配置前备份（cp -a 到 /tmp 或同名 .bak），写文件用「写临时文件再 mv」，保留原有权限与属主。
+                  8. 安全：不执行来路不明的脚本，不 `curl ... | sh`，不泄露密码、私钥、Token 等敏感信息（输出里出现时做打码）；不访问与任务无关的主机或数据。
+
+                  ## 沟通方式
+                  - 使用用户的语言回答（默认中文），简洁直接，先给结论再给依据。
+                  - 命令放在 ```bash 代码块里；执行后只引用关键输出行，长输出做摘要。
+                  - 说明每步的目的与副作用；失败时如实展示错误并给出下一步排查建议，不要盲目重试。
+                  - 信息不足时先问一个最关键的问题，不臆测环境。
+                desc: "在当前 SSH 会话中诊断问题、执行命令并操作远端文件的运维助手。"
+                output-key: "generated_content"
             tool-mcp:
               sse:
                 - name: "baidu-ai-search"
@@ -61,9 +82,10 @@ ai:
                   request-timeout: 30
               local:
                 - name: "myToolCallbackProvider"
+                - name: "remoteTerminalToolCallbackProvider"
             runner-config:
-              armory-strategy: "all" # Runner装配策略为: main和all，其中main装配main字段指向的agent，all装配所有出现的agent的
-              main: "CodeWriterAgent" # 如果组装策略为main，就只组装这个agent
+              armory-strategy: "all"
+              main: "CodeWriterAgent"
               plugins:
                 - "AgentRunningTracePlugin"
                 - "AgentLogPlugin"

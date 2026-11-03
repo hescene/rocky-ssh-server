@@ -23,7 +23,6 @@ spring:
   config:
     import:
        - classpath:agent/ai-agent.yml
-      # - classpath:agent/ai-agent-tool.yml
   servlet:
     multipart:
       # 与 app.upload.max-size（10MB/文件）和 Controller 的 90MB 总量限制对齐

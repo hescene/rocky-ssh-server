@@ -1,0 +1,23 @@
+package cn.syo.domain.agent.service.tool;
+
+/**
+ * @author syo
+ * @description 工具调用上下文在 LlmRequest.labels 与 Spring AI ToolContext 之间传递用的 key
+ */
+public final class ToolContextKeys {
+
+    /** LlmRequest.config.labels 中的客户端 id（ADK userId 就是 clientId） */
+    public static final String LABEL_CLIENT_ID = "ai.agent.clientId";
+
+    /** LlmRequest.config.labels 中的 ADK 会话 id */
+    public static final String LABEL_SESSION_ID = "ai.agent.sessionId";
+
+    /** Spring AI ToolContext 中的客户端 id */
+    public static final String CLIENT_ID = "clientId";
+
+    /** Spring AI ToolContext 中的 ADK 会话 id */
+    public static final String SESSION_ID = "sessionId";
+
+    private ToolContextKeys() {
+    }
+}

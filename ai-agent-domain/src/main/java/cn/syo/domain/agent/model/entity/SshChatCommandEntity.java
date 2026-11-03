@@ -1,0 +1,43 @@
+package cn.syo.domain.agent.model.entity;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.List;
+
+@Slf4j
+@Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+public class SshChatCommandEntity {
+    // agent app id 用于指定哪个app
+    private String agentAppId;
+
+    // agent id 用于指定运行哪个agent或agent work flow
+    private String agentId;
+
+    // session id 用于指定运行在哪个session中
+    private String sessionId;
+
+    // 客户端Id
+    private String clientId;
+
+    // 模型Id
+    private String modelId;
+
+    // 工作目录，绝对路径；为空时使用默认目录
+    private String workDir;
+
+    // 对话的文本内容
+    private List<ChatCommandEntity.Content.Text> textList;
+
+    // 对话的文件
+    private List<ChatCommandEntity.Content.File> fileList;
+
+    // 对话的文件二进制
+    private List<ChatCommandEntity.Content.InlineData> inlineDataList;
+}

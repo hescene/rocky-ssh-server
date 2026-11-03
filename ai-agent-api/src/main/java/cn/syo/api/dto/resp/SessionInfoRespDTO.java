@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class SessionInfoDTO {
+public class SessionInfoRespDTO {
     String appId;
     String agentId;
     String userId;

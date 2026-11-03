@@ -19,6 +19,4 @@ public interface IFileService {
      * @return 文件存储结果
      */
     Response<List<FileUploadRespDTO>> uploadFile(List<MultipartFile> files);
-
-
 }

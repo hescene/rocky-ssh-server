@@ -12,6 +12,11 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * @author syo
+ * @description WebSocket相关的定时任务
+ * @date 2026-10-29 02:20
+ */
 @Slf4j
 @Component
 public class AgentWsHeartBeatJob {

@@ -17,9 +17,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class StreamChatResultEntity {
-    String appId;
-    String agentId;
-    String userId;
+    String clientId;
     String sessionId;
     Flowable<Event> event;
 }

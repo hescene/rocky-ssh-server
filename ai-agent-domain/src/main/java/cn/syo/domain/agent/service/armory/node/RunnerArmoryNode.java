@@ -13,9 +13,11 @@ import com.google.adk.artifacts.InMemoryArtifactService;
 import com.google.adk.memory.InMemoryMemoryService;
 import com.google.adk.plugins.BasePlugin;
 import com.google.adk.runner.Runner;
+import com.google.adk.sessions.BaseSessionService;
 import com.google.adk.sessions.InMemorySessionService;
 import io.jsonwebtoken.lang.Collections;
 import io.netty.util.internal.StringUtil;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import java.util.ArrayList;
@@ -30,6 +32,10 @@ import java.util.List;
 @Slf4j
 @Service
 public class RunnerArmoryNode extends AbstractArmorySupport {
+
+    @Resource
+    private  BaseSessionService agentSessionService;
+
     @Override
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
 
@@ -49,7 +55,7 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
         List<BasePlugin> plugins = new ArrayList<>();
 
         for (var pluginName : pluginNames) {
-            BasePlugin plugin = (BasePlugin) applicationContext.getBean(pluginName);
+            BasePlugin plugin = applicationContextVisitor.getBean(pluginName);
             plugins.add(plugin);
         }
 
@@ -110,7 +116,7 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
                     .build();
 
             // 注册d到 Spring 容器
-            registerBean(appAgentId + "-" + mainAgentId, AiAgentRegisterVO.class, aiAgentRegisterVO);
+            applicationContextVisitor.registerBean(appAgentId + "-" + mainAgentId, AiAgentRegisterVO.class, aiAgentRegisterVO);
 
             log.info("成功 RunnerArmoryNode成功装配App Main Agent：{}", appAgentId + "-" + mainAgentId);
             result.add(aiAgentRegisterVO);
@@ -157,7 +163,7 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
                         .build();
 
                 // 注册Runner到 Spring 容器
-                registerBean(appAgentId + "-" + agentId, AiAgentRegisterVO.class, aiAgentRegisterVO);
+                applicationContextVisitor.registerBean(appAgentId + "-" + agentId, AiAgentRegisterVO.class, aiAgentRegisterVO);
                 result.add(aiAgentRegisterVO);
                 log.info("✅ RunnerArmoryNode成功装配App Agent：{}", appAgentId + "-" + agentId);
             });
@@ -174,13 +180,13 @@ public class RunnerArmoryNode extends AbstractArmorySupport {
                 agent,
                 appName,
                 new InMemoryArtifactService(),
-                new DropPartialSessionService(new InMemorySessionService()),
+                new DropPartialSessionService(agentSessionService),
                 new InMemoryMemoryService(),
                 plugins);
     }
 
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return defaultStrategyHandler;
     }
 }

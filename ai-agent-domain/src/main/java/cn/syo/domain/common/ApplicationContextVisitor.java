@@ -10,9 +10,13 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Component;
-
 import java.util.List;
 
+/**
+ * @author syo
+ * @description Spring容器访问组件
+ * @date 2026-11-04 01:33
+ */
 @Slf4j
 @Component
 public class ApplicationContextVisitor {
@@ -40,7 +44,15 @@ public class ApplicationContextVisitor {
     }
 
     public  <T> T getBean(String beanName) {
-        return (T) applicationContext.getBean(beanName);
+        try {
+            return (T) applicationContext.getBean(beanName);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public ApplicationContext getContainer() {
+        return applicationContext;
     }
 
     public boolean remove(String beanName) {

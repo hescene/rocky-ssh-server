@@ -14,10 +14,9 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class UserSessionVO {
-    String agentAppId;
-    String agentId;
-    String userId;
+public class ClientSessionVO {
+    String appId;
+    String clientId;
 
     @Override
     public boolean equals(Object obj) {
@@ -25,19 +24,17 @@ public class UserSessionVO {
             return true;
         }
 
-        if (!(obj instanceof UserSessionVO userSession)) {
+        if (!(obj instanceof ClientSessionVO userSession)) {
             return false;
         }
 
-        return agentAppId.equals(userSession.agentAppId) &&
-                agentId.equals(userSession.agentId) &&
-                userId.equals(userSession.userId);
+        return appId.equals(userSession.appId) &&
+                clientId.equals(userSession.clientId);
     }
 
     @Override
     public int hashCode() {
-        return agentAppId.hashCode() >> 1 +
-                agentId.hashCode() << 1 +
-                userId.hashCode() >> 1;
+        return appId.hashCode() >> 1 +
+                clientId.hashCode() >> 1;
     }
 }

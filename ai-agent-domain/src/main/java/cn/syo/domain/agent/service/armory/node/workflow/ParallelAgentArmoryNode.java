@@ -65,14 +65,14 @@ public class ParallelAgentArmoryNode extends AbstractArmorySupport {
         allAgents.put(agentWorkflowId, parallelAgent);
 
         // 放入Spring容器
-        registerBean(agentWorkflowId, ParallelAgent.class, parallelAgent);
+        applicationContextVisitor.registerBean(agentWorkflowId, ParallelAgent.class, parallelAgent);
 
         log.info("✄1�7 装配AgentWorkflow：{}成功...", agentWorkflowId);
         return router(requestParameter, dynamicContext);
     }
 
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return agentWorkflowArmoryNode;
     }
 }

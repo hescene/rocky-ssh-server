@@ -3,8 +3,10 @@ package cn.syo.domain.agent.service;
 import cn.syo.domain.agent.model.entity.ChatCommandEntity;
 import cn.syo.domain.agent.model.entity.ChatResultEntity;
 import cn.syo.domain.agent.model.entity.StreamChatResultEntity;
-import cn.syo.domain.agent.model.valobj.UserSessionVO;
+import cn.syo.domain.agent.model.valobj.ClientSessionVO;
 import com.google.adk.sessions.Session;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import java.util.List;
 
 /**
@@ -13,8 +15,6 @@ import java.util.List;
  * @date 2026-10-22 16:17
  */
 public interface IChatService {
-
-
 
     /**
      * 查询所有App
@@ -30,34 +30,29 @@ public interface IChatService {
     List<String> queryAppAllRegisteredAgentId(String appId) throws Exception;
 
     /**
-     * 获取唯一的会话
-     * @param userSession 会话空间
-     * @param sessionId 会话id
-     * @return 会话，如果没找到返回null
-     */
-    Session getSession(UserSessionVO userSession, String sessionId);
-
-    /**
-     * 在会话空间中找到一个会话即可
-     * @param userSession 会话空间
-     * @return 会话，如果没找到返回null
-     */
-    Session getOneSession(UserSessionVO userSession);
-
-    /**
      * 在会话空间中找到所有会话
      * @param userSession 会话空间
      * @return 所有会话信息
      */
-    List<Session> getUserSessions(UserSessionVO userSession);
+    List<Session> getClientSessions(ClientSessionVO userSession);
+
+    /**
+     * 移除Client指定session
+     * @param appId appId
+     * @param agentId agentId
+     * @param clientId 客户端Id
+     * @param sessionId sessionId
+     * @return 结果
+     */
+    boolean removeClientSession(String appId, String agentId, String clientId, String sessionId);
 
     /**
      * 为app-agent-user创建新的会话
+     *
      * @param userSession 新会话所属空间
      * @return 新会话
-     * @throws Exception 异常
      */
-    Session createSession(UserSessionVO userSession) throws Exception;
+    String createSession(ClientSessionVO userSession) throws Exception;
 
     /**
      * 在会话空间创建新会话并返回聊天结果

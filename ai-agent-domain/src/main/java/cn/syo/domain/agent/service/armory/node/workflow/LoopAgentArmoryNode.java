@@ -65,14 +65,14 @@ public class LoopAgentArmoryNode extends AbstractArmorySupport {
         allAgents.put(agentWorkflowId, loopAgent);
 
         // 放入Spring容器
-        registerBean(agentWorkflowId, LoopAgent.class, loopAgent);
+        applicationContextVisitor.registerBean(agentWorkflowId, LoopAgent.class, loopAgent);
 
         log.info("✄1�7 装配AgentWorkflow：{}成功...", agentWorkflowId);
         return router(requestParameter, dynamicContext);
     }
 
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return agentWorkflowArmoryNode;
     }
 }

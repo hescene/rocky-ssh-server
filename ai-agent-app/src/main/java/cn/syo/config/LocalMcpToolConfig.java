@@ -2,6 +2,7 @@ package cn.syo.config;
 
 import cn.syo.domain.agent.service.armory.matter.mcp.server.FileToolService;
 import cn.syo.domain.agent.service.armory.matter.mcp.server.MyTestMcpService;
+import cn.syo.domain.agent.service.armory.matter.mcp.server.RemoteTerminalToolService;
 import cn.syo.domain.agent.service.armory.matter.mcp.server.TerminalToolService;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
@@ -28,5 +29,10 @@ public class LocalMcpToolConfig {
     @Bean("terminalToolCallbackProvider")
     public ToolCallbackProvider terminalTools(TerminalToolService terminalToolService) {
         return MethodToolCallbackProvider.builder().toolObjects(terminalToolService).build();
+    }
+    
+    @Bean("remoteTerminalToolCallbackProvider")
+    public ToolCallbackProvider remoteTerminalTools(RemoteTerminalToolService remoteTerminalToolService) {
+        return MethodToolCallbackProvider.builder().toolObjects(remoteTerminalToolService).build();
     }
 }

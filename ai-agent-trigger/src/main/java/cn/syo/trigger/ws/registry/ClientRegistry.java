@@ -77,6 +77,14 @@ public class ClientRegistry {
         return first.orElse(null);
     }
 
+    /** 连接关闭时用：根据 socketId 反查 clientId（detach 之后映射就没了，必须先查） */
+    public Optional<String> clientIdOfSocket(String socketId) {
+        return clientToClientSession.values().stream()
+                .filter(x -> socketId.equals(x.socketId()))
+                .map(ClientSession::clientId)
+                .findFirst();
+    }
+
     public boolean updateSessions(WebSocketSession rawSession, List<SessionMetaMessage> sessions) {
         ClientSession client = clientOf(rawSession);
         if (client == null) {

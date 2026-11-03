@@ -29,8 +29,8 @@ public class ChatCommandEntity {
     // session id 用于指定运行在哪个session中
     private String sessionId;
 
-    // user id
-    private String userId;
+    // client id
+    private String clientId;
 
     // 工作目录，绝对路径；为空时使用默认目录
     private String workDir;
@@ -69,23 +69,5 @@ public class ChatCommandEntity {
             private byte[] bytes;
             private String mimeType;
         }
-    }
-
-    /**
-     * 构建纯文本聊天命令
-     * @param agentAppId app id
-     * @param agentId agent id
-     * @param sessionId session id
-     * @param messages 用户消息
-     * @return ChatCommandEntity实体
-     */
-    public ChatCommandEntity buildTextMessagesCommand(String agentAppId, String agentId, String userId, String sessionId, List<String> messages) {
-        return ChatCommandEntity.builder()
-                .agentAppId(agentAppId)
-                .agentId(agentId)
-                .sessionId(sessionId)
-                .userId(userId)
-                .textList(messages.stream().map(Content.Text::new).toList())
-                .build();
     }
 }

@@ -10,6 +10,11 @@ import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 
+/**
+ * @author syo
+ * @description WebSocket处理器和拦截器注册
+ * @date 2026-10-29 02:21
+ */
 @Slf4j
 @Configuration
 @EnableWebSocket

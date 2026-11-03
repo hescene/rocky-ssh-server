@@ -66,14 +66,14 @@ public class SequentialAgentArmoryNode extends AbstractArmorySupport {
         allAgents.put(agentWorkflowId, sequentialAgent);
 
         // 放入Spring容器
-        registerBean(agentWorkflowId, SequentialAgent.class, sequentialAgent);
+        applicationContextVisitor.registerBean(agentWorkflowId, SequentialAgent.class, sequentialAgent);
 
         log.info("✅ 装配AgentWorkflow：{}成功...", agentWorkflowId);
         return router(requestParameter, dynamicContext);
     }
 
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return workflowArmoryNode;
     }
 }

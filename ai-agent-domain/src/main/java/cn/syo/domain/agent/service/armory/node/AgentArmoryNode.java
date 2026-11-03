@@ -13,10 +13,10 @@ import cn.syo.types.common.Constants;
 import com.google.adk.agents.BaseAgent;
 import com.google.adk.agents.LlmAgent;
 import io.jsonwebtoken.lang.Collections;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.stereotype.Service;
-import javax.annotation.Resource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +45,7 @@ public class AgentArmoryNode extends AbstractArmorySupport {
         String frameType = requestParameter.getAiAgentConfigTableVO().getAgentApp().getFrameType();
 
         if (Collections.isEmpty(agentConfigs)) {
-            throw new Exception("无Agent可以进行装配，请至少配置一个基础Agent!");
+            throw new Exception("❌ 无Agent可以进行装配，请至少配置一个基础Agent!");
         }
 
         // 2. 如果是SpringAi框架
@@ -77,8 +77,7 @@ public class AgentArmoryNode extends AbstractArmorySupport {
     }
 
     @Override
-    public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
-        log.info("\uD83D\uDD00 路由到下一个装配节点...");
+    protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return agentWorkflowArmoryNode;
     }
 }
