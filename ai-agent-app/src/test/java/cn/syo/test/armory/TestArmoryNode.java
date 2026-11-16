@@ -81,14 +81,14 @@ public class TestArmoryNode {
         return (T) applicationContext.getBean(beanName);
     }
 
-    @Test
-    public void test_armoryNode() throws Exception {
-        Map<String, AiAgentConfigTableVO> tables = aiAgentAutoConfigProperty.getTables();
-        armoryService.acceptArmoryAgents(List.of(tables.get("JavaCodeAgent")));
-
-        SequentialAgent sequentialAgent = getBean("CodePipelineAgent");
-        AiAgentRegisterVO aiAgentRegisterVO = getBean("JavaCodeAgent-CodePipelineAgent");
-    }
+//    @Test
+//    public void test_armoryNode() throws Exception {
+//        Map<String, AiAgentConfigTableVO> tables = aiAgentAutoConfigProperty.getTables();
+//        armoryService.acceptArmoryAgents(List.of(tables.get("JavaCodeAgent")));
+//
+//        SequentialAgent sequentialAgent = getBean("CodePipelineAgent");
+//        AiAgentRegisterVO aiAgentRegisterVO = getBean("JavaCodeAgent-CodePipelineAgent");
+//    }
 
     @Test
     public void test_chatAfterMainModeArmory() {

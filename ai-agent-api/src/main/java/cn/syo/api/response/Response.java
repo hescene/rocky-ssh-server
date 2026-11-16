@@ -1,5 +1,8 @@
 package cn.syo.api.response;
 
+import cn.syo.api.dto.resp.AuthRefreshTokenRespDTO;
+import cn.syo.types.enums.ResponseCode;
+import cn.syo.types.exception.AppException;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,4 +22,27 @@ public class Response<T> implements Serializable {
     private String info;
     private T data;
 
+     static public <U> Response<U> unknown() {
+        return Response.<U>builder()
+                .code(ResponseCode.UN_ERROR.getCode())
+                .info(ResponseCode.UN_ERROR.getInfo())
+                .data(null)
+                .build();
+    }
+
+    static public <U> Response<U> fail(AppException e) {
+        return Response.<U>builder()
+                .code(e.getCode())
+                .info(e.getInfo())
+                .data(null)
+                .build();
+    }
+
+    static public <U> Response<U> ok(U data) {
+        return Response.<U>builder()
+                .code(ResponseCode.SUCCESS.getCode())
+                .info(ResponseCode.SUCCESS.getInfo())
+                .data(data)
+                .build();
+    }
 }

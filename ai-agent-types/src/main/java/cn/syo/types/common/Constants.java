@@ -1,6 +1,12 @@
 package cn.syo.types.common;
 
 public class Constants {
+    /* Redis Key */
+    public static class RedisKey {
+        public static final String STRATEGY_AWARD_KEY = "llm_market_strategy_award_key_";
+        public static final String STRATEGY_RATE_RANGE_KEY = "llm_market_strategy_rate_range_key_";
+        public static final String STRATEGY_RATE_TABLE_KEY = "llm_market_strategy_rate_table_key_";
+    }
 
     public final static String SPLIT = ",";
 

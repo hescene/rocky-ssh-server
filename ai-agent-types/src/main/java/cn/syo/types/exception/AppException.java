@@ -29,6 +29,11 @@ public class AppException extends RuntimeException {
         this.info = message;
     }
 
+    public AppException(ExceptionCause cause) {
+        this.code = cause.code();
+        this.info = cause.msg();
+    }
+
     public AppException(String code, String message, Throwable cause) {
         this.code = code;
         this.info = message;

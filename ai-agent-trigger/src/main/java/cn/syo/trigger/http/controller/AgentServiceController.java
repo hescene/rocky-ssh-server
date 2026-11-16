@@ -1,4 +1,4 @@
-package cn.syo.trigger.http;
+package cn.syo.trigger.http.controller;
 
 import cn.syo.api.IAgentService;
 import cn.syo.api.dto.req.SshChatReqDTO;

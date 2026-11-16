@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.syo.infrastructure.persistent.dao.IUserDeviceDao">
+
+    <resultMap id="ResultMap" type="cn.syo.infrastructure.persistent.po.UserDevice">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="client_id" property="clientId"/>
+        <result column="last_seen" property="lastSeen"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+<!--    <insert id="insert" parameterType="cn.syo.infrastructure.persistent.po.A">-->
+<!--        INSERT INTO table(a,b,c) VALUES(#{a}, #{b}, #{c})-->
+<!--    </insert>-->
+
+<!--    <update id="update" parameterType="cn.syo.infrastructure.persistent.po.A">-->
+<!--        UPDATE table SET a = #{a} WHERE b = #{b}-->
+<!--    </update>-->
+
+    <select id="queryUserClient" resultMap="ResultMap">
+        SELECT id, user_id, client_id, last_seen, create_time, update_time
+        FROM user_device
+        WHERE user_id=#{user_id} AND client_id=#{client_id} LIMIT 1
+    </select>
+
+    <insert id="updateUserClientLastSeen">
+        INSERT INTO user_device(user_id, client_id, last_seen)
+        VALUES(#{user_id}, #{client_id}, NOW(3))
+        ON DUPLICATE KEY UPDATE last_seen = NOW(3)
+    </insert>
+</mapper>

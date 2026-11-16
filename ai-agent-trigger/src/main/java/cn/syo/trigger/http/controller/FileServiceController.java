@@ -1,6 +1,5 @@
-package cn.syo.trigger.http;
+package cn.syo.trigger.http.controller;
 
-import cn.syo.api.IAgentService;
 import cn.syo.api.IFileService;
 import cn.syo.api.dto.resp.FileUploadRespDTO;
 import cn.syo.api.response.Response;

@@ -14,7 +14,6 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ClientAgentModelsDTO {
-    String clientId;
     String defaultModel = null;
     List<String> models = new ArrayList<>();
 }

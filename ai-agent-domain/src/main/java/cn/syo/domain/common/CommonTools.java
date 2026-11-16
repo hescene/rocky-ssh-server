@@ -35,4 +35,8 @@ public class CommonTools {
         }
         return value;
     }
+
+    public static String join(String a, String b) {
+        return a + "-" + b;
+    }
 }

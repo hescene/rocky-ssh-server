@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ClientAgentConfigDTO {
     private String clientId;
+    private Long userId;
     private String provider;
     private String baseUrl;
     private String apiKey;

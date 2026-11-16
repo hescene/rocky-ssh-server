@@ -1,4 +1,4 @@
-package cn.syo.trigger.http;
+package cn.syo.trigger.http.controller;
 
 import cn.syo.api.IClientConfigService;
 import cn.syo.api.dto.req.ClientAgentConfigUpdateReqDTO;
@@ -13,13 +13,19 @@ import cn.syo.domain.client.model.dto.ClientAgentModelsDTO;
 import cn.syo.domain.client.model.entity.ClientAgentConfigEntity;
 import cn.syo.domain.client.service.config.IClientConfigManager;
 import cn.syo.domain.common.ApplicationContextVisitor;
+import cn.syo.domain.common.CommonTools;
 import cn.syo.domain.common.DeepCopyUtil;
+import cn.syo.domain.user.context.AuthContext;
 import cn.syo.types.enums.ResponseCode;
+import cn.syo.types.exception.AppException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Objects;
+
+import static cn.syo.types.exception.ExceptionCause.INVALID_VALUE_ERROR;
 
 @Slf4j
 @RestController
@@ -42,39 +48,45 @@ public class ClientConfigServiceController implements IClientConfigService {
     @Override
     @RequestMapping(value = "update_client_agent_config", method = RequestMethod.POST)
     public Response<ClientAgentConfigRespDTO> updateClientAgentConfig(@RequestBody ClientAgentConfigUpdateReqDTO clientAgentConfigUpdateReqDTO) {
-        // 如果为空则返回未知参数失败
-        if (clientAgentConfigUpdateReqDTO == null) {
-            return Response.<ClientAgentConfigRespDTO>builder()
-                    .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
-                    .info(ResponseCode.ILLEGAL_PARAMETER.getInfo())
-                    .data(null)
+        try {
+            if (clientAgentConfigUpdateReqDTO == null) {
+                throw new AppException(INVALID_VALUE_ERROR);
+            }
+
+            // 1. 从线程上下文中获取user id
+            Long userId = AuthContext.userId();
+            String clientId = clientAgentConfigUpdateReqDTO.getClientId();
+
+            // 2. 替换client id
+            if (!Objects.equals(userId, null)) {
+                clientAgentConfigUpdateReqDTO.setClientId(CommonTools.join(clientId, userId.toString()));
+            }
+
+            // 3. 更新客户端配置
+            ClientAgentConfigDTO clientAgentConfigDTO = ClientAgentConfigDTO.builder()
+                    .clientId(clientAgentConfigUpdateReqDTO.getClientId())
+                    .userId(userId)
+                    .provider(clientAgentConfigUpdateReqDTO.getProvider())
+                    .baseUrl(clientAgentConfigUpdateReqDTO.getBaseUrl())
+                    .apiKey(clientAgentConfigUpdateReqDTO.getApiKey())
+                    .completionsPath(clientAgentConfigUpdateReqDTO.getCompletionsPath())
+                    .embeddingsPath(clientAgentConfigUpdateReqDTO.getCompletionsPath())
+                    .defaultModel(clientAgentConfigUpdateReqDTO.getDefaultModel())
                     .build();
+            ClientAgentModelsDTO clientAgentModelsDTO = clientConfigManager.updateClientAgentConfig(clientAgentConfigDTO);
+
+            // 4. 返回客户端生效的模型和可用模型列表
+            ClientAgentConfigRespDTO resp = ClientAgentConfigRespDTO.builder()
+                    .clientId(clientId)
+                    .defaultModel(clientAgentModelsDTO.getDefaultModel())
+                    .models(clientAgentModelsDTO.getModels())
+                    .build();
+            return Response.ok(resp);
+        }  catch(AppException e) {
+            return Response.fail(e);
+        } catch (Exception e) {
+            return Response.unknown();
         }
-
-        // 更新客户端配置
-        ClientAgentConfigDTO clientAgentConfigDTO = ClientAgentConfigDTO.builder()
-                .clientId(clientAgentConfigUpdateReqDTO.getClientId())
-                .provider(clientAgentConfigUpdateReqDTO.getProvider())
-                .baseUrl(clientAgentConfigUpdateReqDTO.getBaseUrl())
-                .apiKey(clientAgentConfigUpdateReqDTO.getApiKey())
-                .completionsPath(clientAgentConfigUpdateReqDTO.getCompletionsPath())
-                .embeddingsPath(clientAgentConfigUpdateReqDTO.getCompletionsPath())
-                .defaultModel(clientAgentConfigUpdateReqDTO.getDefaultModel())
-                .build();
-        ClientAgentModelsDTO clientAgentModelsDTO = clientConfigManager.updateClientAgentConfig(clientAgentConfigDTO);
-
-        // 返回客户端生效的模型和可用模型列表
-        ClientAgentConfigRespDTO resp = ClientAgentConfigRespDTO.builder()
-                .clientId(clientAgentModelsDTO.getClientId())
-                .defaultModel(clientAgentModelsDTO.getDefaultModel())
-                .models(clientAgentModelsDTO.getModels())
-                .build();
-
-        return Response.<ClientAgentConfigRespDTO>builder()
-                .code(ResponseCode.SUCCESS.getCode())
-                .info(ResponseCode.SUCCESS.getInfo())
-                .data(resp)
-                .build();
     }
 
     @Override
@@ -84,7 +96,7 @@ public class ClientConfigServiceController implements IClientConfigService {
 
         if (clientAgentModels != null) {
             ClientAgentConfigRespDTO resp = ClientAgentConfigRespDTO.builder()
-                    .clientId(clientAgentModels.getClientId())
+                    .clientId(clientId)
                     .defaultModel(clientAgentModels.getDefaultModel())
                     .models(clientAgentModels.getModels())
                     .build();

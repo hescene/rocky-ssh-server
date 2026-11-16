@@ -41,18 +41,18 @@ public class ClientConfigManager implements IClientConfigManager {
     @Override
     public ClientAgentModelsDTO updateClientAgentConfig(ClientAgentConfigDTO clientAgentConfigDTO) {
 
-        // 获取输入信息
+        // 1. 获取输入信息
         String providerType = clientAgentConfigDTO.getProvider();
         String baseUrl = clientAgentConfigDTO.getBaseUrl();
+        Long userId = clientAgentConfigDTO.getUserId();
         String apiKey = clientAgentConfigDTO.getApiKey();
         String clientId = clientAgentConfigDTO.getClientId();
         String completionsPath = clientAgentConfigDTO.getCompletionsPath();
         String embeddingsPath = clientAgentConfigDTO.getEmbeddingsPath();
         String defaultModel = clientAgentConfigDTO.getDefaultModel();
         ClientAgentModelsDTO clientAgentModelsDTO = new ClientAgentModelsDTO();
-        clientAgentModelsDTO.setClientId(clientId);
 
-        // 请求模型列表
+        // 2. 请求模型列表
         List<ModelListClient.ModelInfo> models = new ArrayList<>();
         try {
             if (providerType.equalsIgnoreCase("OpenAi")) {
@@ -67,15 +67,15 @@ public class ClientConfigManager implements IClientConfigManager {
                 models = ModelListClient.list(baseUrl, apiKey, ModelListClient.AuthStyle.GEMINI, Duration.ofSeconds(10));
             }
         } catch (Exception e) {
-            // 获取模型失败但是用户输入模型则用用户的模型
-            if (!StringUtil.isNullOrEmpty(defaultModel)) {
+            // 3. 获取模型失败但是用户输入模型则用用户的模型
+            if (Collections.isEmpty(models) && !StringUtil.isNullOrEmpty(defaultModel)) {
                 clientAgentModelsDTO.setDefaultModel(defaultModel);
                 clientAgentModelsDTO.getModels().add(defaultModel);
             }
             log.error("❌ 提供的llm提供商获取不到模型信息!");
         }
 
-        // 如果没获取到模型列表则先存储用户给的并返回
+        // 4. 如果获取到了以这个为准
         if (!Collections.isEmpty(models)) {
             // 模型列表和默认模型处理
             List<String> modelList = models.stream().map(ModelListClient.ModelInfo::id).toList();
@@ -85,21 +85,21 @@ public class ClientConfigManager implements IClientConfigManager {
             } else {
                 clientAgentModelsDTO.setDefaultModel(defaultModel);
             }
-
-            // 存储到内存
-            clientAgentConfigRepository.updateClientAgentConfig(ClientAgentConfigEntity.builder().
-                    clientId(clientId)
-                    .provider(providerType)
-                    .baseUrl(baseUrl)
-                    .apiKey(apiKey)
-                    .completionsPath(completionsPath)
-                    .embeddingsPath(embeddingsPath)
-                    .defaultModel(clientAgentModelsDTO.getDefaultModel())
-                    .models(String.join(",", clientAgentModelsDTO.getModels()))
-                    .build());
         }
 
-        // 删除对应的动态Bean
+        // 5. 存储(先更新缓存再存储到数据库)
+        clientAgentConfigRepository.updateClientAgentConfig(ClientAgentConfigEntity.builder()
+                .clientId(clientId)
+                .provider(providerType)
+                .baseUrl(baseUrl)
+                .apiKey(apiKey)
+                .completionsPath(completionsPath)
+                .embeddingsPath(embeddingsPath)
+                .defaultModel(clientAgentModelsDTO.getDefaultModel())
+                .models(String.join(",", clientAgentModelsDTO.getModels()))
+                .build());
+
+        // 6. 删除对应的动态Bean
         AiAgentConfigTableVO aiAgentConfigTableVO = aiAgentAutoConfigProperty.getTables().get("RockySSHAgent");
         String appId = aiAgentConfigTableVO.getAgentApp().getId();
         String agentId = aiAgentConfigTableVO.getAgentModule().getAgents().get(0).getAgentId();
@@ -121,7 +121,6 @@ public class ClientConfigManager implements IClientConfigManager {
         ClientAgentModelConfigEntity clientAgentModelConfig = clientAgentConfigRepository.getClientAgentModelConfig(clientId);
         if (clientAgentModelConfig != null) {
             return ClientAgentModelsDTO.builder()
-                    .clientId(clientId)
                     .defaultModel(clientAgentModelConfig.getDefaultModel())
                     .models(Arrays.stream(clientAgentModelConfig.getModels().split(",")).toList())
                     .build();
