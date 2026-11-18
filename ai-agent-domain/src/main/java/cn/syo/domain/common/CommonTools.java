@@ -1,7 +1,10 @@
 package cn.syo.domain.common;
 
+import org.apache.commons.lang3.StringUtils;
+
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.Properties;
 
 public class CommonTools {
@@ -38,5 +41,24 @@ public class CommonTools {
 
     public static String join(String a, String b) {
         return a + "-" + b;
+    }
+
+    /**
+     * RedisKey拼接
+     * @param args 拼接字符串
+     * @return redis key结果
+     */
+    public static String redisKeyJoin(String... args) {
+        StringBuilder sb = new StringBuilder();
+        for (String key : args) {
+            if (!StringUtils.isEmpty(key)) {
+                sb.append(key);
+                sb.append(":");
+            }
+        }
+        if (!sb.isEmpty()) {
+            sb.deleteCharAt(sb.length() - 1);
+        }
+        return sb.toString();
     }
 }

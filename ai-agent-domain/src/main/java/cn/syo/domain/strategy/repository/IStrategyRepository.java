@@ -5,6 +5,7 @@ import cn.syo.domain.strategy.model.StrategyAwardEntity;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author syo
@@ -22,11 +23,12 @@ public interface IStrategyRepository {
     /**
      * 将策略对应的奖品速查表存放至Redis
      * @param strategyId 策略Id
+     * @param ruleKey 策略规则Key
      * @param numRange 随机数的取值有效范围 [0, numRange]
      * @param table 策略对应的抽奖表
      * @return 存储结果（true-成功，false-失败）
      */
-    boolean storeStrategyAwardSearchTableToRedis(Integer strategyId, Integer numRange, Map<Integer, Integer> table);
+    boolean storeStrategyAwardSearchTableToRedis(Integer strategyId, String ruleKey, Integer numRange, Map<Integer, Integer> table);
 
     /**
      * 获取策略抽奖时最大的随机数
@@ -36,10 +38,32 @@ public interface IStrategyRepository {
     Integer getStrategyNumRange(Integer strategyId);
 
     /**
-     * 从Redis中获取策略对应的奖品Id
-     * @param strategyId 策略Id
-     * @param randomNum 随机数用于查询奖品Id
-     * @return 奖品Id
+     * 获取策略在该规则Key下的随机值范围
+     * @param strategyId 策略ID
+     * @param ruleKey 规则Key
+     * @return 该策略在该规则Key下的随机值范围
      */
-    Integer getStrategyAwardIdFromRedisAssembleTable(Integer strategyId, int randomNum);
+    Integer getStrategyNumRange(Integer strategyId, String ruleKey);
+
+    /**
+     * @param strategyId 策略ID
+     * @param ruleKey 规则Key
+     * @param randomNum 随机数
+     * @return 抽奖
+     */
+    Integer getStrategyAwardIdFromRedisAssembleTable(Integer strategyId, String ruleKey, int randomNum);
+
+    /**
+     * 查询策略规则权重列表
+     * @param strategyId 策略ID
+     * @return 查询策略规则权重
+     */
+    Map<String, Set<String>> queryStrategyRuleWeights(Integer strategyId);
+
+    /**
+     * 查询策略的规则模型列表
+     * @param strategyId 策略ID
+     * @return 查询策略的规则模型
+     */
+    List<String> queryStrategyRuleModels(Integer strategyId);
 }

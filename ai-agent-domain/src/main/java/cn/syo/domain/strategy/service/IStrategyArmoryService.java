@@ -5,7 +5,7 @@ package cn.syo.domain.strategy.service;
  * @description 策略装配兵工厂接口，用于初始化每个策略的概率分布表
  * @date 2026-10-14 18:28
  */
-public interface IStrategyArmory {
+public interface IStrategyArmoryService {
 
     /**
      * 装配策略对应的奖品概率分配表
@@ -14,10 +14,4 @@ public interface IStrategyArmory {
      */
     boolean assembleLotteryStrategy(Integer strategyId);
 
-    /**
-     * 在策略对应的奖品中随机抽奖
-     * @param strategyId 策略Id
-     * @return 抽中的奖品Id
-     */
-    Integer getRandomAwardId(Integer strategyId);
 }
