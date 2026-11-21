@@ -54,13 +54,42 @@ public class DefaultLogicFactory {
     @AllArgsConstructor
     public enum RuleModel {
 
-        RULE_WIGHT("rule_weight","【抽奖前规则】根据抽奖权重返回可抽奖范围KEY"),
-        RULE_BLACKLIST("rule_blacklist","【抽奖前规则】黑名单规则过滤，命中黑名单则直接返回"),
+        RULE_WIGHT("rule_weight","【抽奖前规则】根据抽奖权重返回可抽奖范围KEY", "before"),
+        RULE_BLACKLIST("rule_blacklist","【抽奖前规则】黑名单规则过滤，命中黑名单则直接返回", "before"),
+        RULE_LOCK("rule_lock","【抽奖中置规则】用户抽奖n次后才解锁奖品", "center"),
+        RULE_LUCK_AWARD("rule_luck_award","【抽奖后置规则】如果抽中了当前不满条件的奖品则返回兜底奖品", "after"),
 
         ;
 
         private final String code;
         private final String info;
+        private final String type;
+
+        public static boolean isCenter(String code) {
+            return matchType(code, "center");
+        }
+
+        public static boolean isBefore(String code) {
+            return matchType(code, "before");
+        }
+
+        public static boolean isAfter(String code) {
+            return matchType(code, "after");
+        }
+
+        /** 按规则 code 判断规则类型；未注册的规则（如奖品级 rule_random）返回 false */
+        private static boolean matchType(String code, String type) {
+            if (code == null) {
+                return false;
+            }
+            for (RuleModel model : values()) {
+                if (model.code.equalsIgnoreCase(code.trim())) {
+                    return model.type.equalsIgnoreCase(type);
+                }
+            }
+            return false;
+        }
+
 
     }
 }

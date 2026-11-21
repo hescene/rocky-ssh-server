@@ -2,9 +2,14 @@ package cn.syo.test.strategy;
 
 import cn.syo.domain.strategy.model.entity.RaffleAwardEntity;
 import cn.syo.domain.strategy.model.entity.RaffleFactorEntity;
+import cn.syo.domain.strategy.model.entity.RuleActionEntity;
+import cn.syo.domain.strategy.model.entity.RuleMatterEntity;
+import cn.syo.domain.strategy.model.vo.RuleLogicCheckTypeVO;
+import cn.syo.domain.strategy.model.vo.StrategyAwardRuleModels;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
 import cn.syo.domain.strategy.service.armory.IStrategyArmoryService;
 import cn.syo.domain.strategy.service.raffle.IRaffleStrategy;
+import cn.syo.domain.strategy.service.rule.impl.RuleLockFilter;
 import cn.syo.domain.strategy.service.rule.impl.RuleWeightFilter;
 import cn.syo.infrastructure.persistent.redis.IRedisService;
 import cn.syo.types.common.Constants;
@@ -67,20 +72,26 @@ public class DefaultRaffleStrategyTest {
     private RuleWeightFilter ruleWeightFilter;
 
     @Resource
+    private RuleLockFilter ruleLockFilter;
+
+    @Resource
     private IRedisService redisService;
 
     private Integer originUserScore;
+    private Integer originRaffleCnt;
 
     @Before
     public void setUp() {
         originUserScore = ruleWeightFilter.userScore;
+        originRaffleCnt = readRaffleCnt();
         clearStrategyCache();
         Assert.assertTrue("装配策略 " + STRATEGY_ID + " 应返回成功", strategyArmoryService.assembleLotteryStrategy(STRATEGY_ID));
     }
 
     @After
-    public void tearDown() {
+    public void tearDown() throws Exception {
         ruleWeightFilter.userScore = originUserScore;
+        setRaffleCnt(originRaffleCnt);
     }
 
     @Test
@@ -163,6 +174,136 @@ public class DefaultRaffleStrategyTest {
                 WEIGHT_6000_AWARDS,
                 toAwardIds(ruleWeights.get(WEIGHT_KEY_6000))
         );
+    }
+
+    @Test
+    public void test_centerRuleLockFilterBoundary() throws Exception {
+        // 奖品锁定要求：107 需 1 次、108 需 2 次、109 需 6 次；101 无锁定规则
+        setRaffleCnt(0);
+        assertCenterTakeOver(107);
+        assertCenterTakeOver(108);
+        assertCenterTakeOver(109);
+        assertCenterAllow(101, 101);
+
+        setRaffleCnt(1);
+        assertCenterAllow(107, 107);
+        assertCenterTakeOver(108);
+        assertCenterTakeOver(109);
+
+        setRaffleCnt(2);
+        assertCenterAllow(108, 108);
+        assertCenterTakeOver(109);
+
+        setRaffleCnt(6);
+        assertCenterAllow(109, 109);
+    }
+
+    @Test
+    public void test_centerRuleModelsMapped() {
+        StrategyAwardRuleModels models107 = strategyRepository.queryStrategyAwardRuleModels(STRATEGY_ID, 107);
+        Assert.assertEquals("rule_lock,rule_luck_award", models107.getRuleModels());
+        Assert.assertArrayEquals(new String[]{"rule_lock"}, models107.getCenterRulesModes());
+
+        StrategyAwardRuleModels models101 = strategyRepository.queryStrategyAwardRuleModels(STRATEGY_ID, 101);
+        Assert.assertEquals("rule_random,rule_luck_award", models101.getRuleModels());
+        // rule_random 未注册规则，不能抛异常；且不属于中置规则
+        Assert.assertEquals(0, models101.getCenterRulesModes().length);
+
+        // 规则为空时安全返回空数组
+        StrategyAwardRuleModels empty = StrategyAwardRuleModels.builder()
+                .strategyId(STRATEGY_ID).awardId(0).ruleModels(null).build();
+        Assert.assertEquals(0, empty.getCenterRulesModes().length);
+    }
+
+    @Test
+    public void test_lockedAwardsFallBack() throws Exception {
+        // 低于权重档位，走整体奖池；抽奖次数 0，所有锁定奖品都应进入兜底流程
+        setUserScore(4999);
+        setRaffleCnt(0);
+
+        Set<Integer> unlockedAwards = Set.of(101, 102, 103, 104, 105, 106);
+        int fallbackTimes = 0;
+        int grantedTimes = 0;
+        for (int i = 0; i < DRAW_TIMES; i++) {
+            RaffleAwardEntity award = raffle(NORMAL_USER_ID);
+            Assert.assertNotNull("第 " + (i + 1) + " 次抽奖结果不应为空", award);
+            if (award.getAwardId() == null) {
+                fallbackTimes++;
+                Assert.assertNotNull("进入兜底流程时应返回兜底提示信息", award.getAwardDesc());
+            } else {
+                grantedTimes++;
+                Assert.assertTrue(
+                        "未解锁的奖品不能发放，实际发放了 " + award.getAwardId(),
+                        unlockedAwards.contains(award.getAwardId())
+                );
+            }
+        }
+        log.info("锁定状态抽奖 {} 次：正常发放 {} 次，兜底 {} 次", DRAW_TIMES, grantedTimes, fallbackTimes);
+        Assert.assertTrue("抽奖次数不足时应出现兜底流程，实际 " + fallbackTimes + " 次", fallbackTimes > 0);
+        Assert.assertTrue("非锁定奖品应能正常发放", grantedTimes > 0);
+    }
+
+    @Test
+    public void test_unlockedAwardsGranted() throws Exception {
+        // 抽奖次数足以解锁全部锁定奖品，不应再走兜底
+        setUserScore(4999);
+        setRaffleCnt(10);
+
+        Map<Integer, Integer> hits = draw(NORMAL_USER_ID, DRAW_TIMES);
+        log.info("全部解锁后的抽奖分布：{}", hits);
+
+        Set<Integer> configuredAwards = configuredAwardIds();
+        Assert.assertTrue("抽奖结果必须落在策略配置奖品内：" + hits.keySet(), configuredAwards.containsAll(hits.keySet()));
+        Assert.assertTrue("抽奖次数足够时不应出现兜底结果", hits.values().stream().mapToInt(Integer::intValue).sum() == DRAW_TIMES);
+        Assert.assertTrue("已解锁的奖品 107 应能正常抽中，实际分布：" + hits, hits.containsKey(107));
+    }
+
+    private void assertCenterTakeOver(Integer drawnAwardId) {
+        RuleActionEntity<RuleActionEntity.RaffleCenterEntity> result = filterCenterLock(drawnAwardId);
+        Assert.assertEquals(
+                "奖品 " + drawnAwardId + " 未满足解锁次数时应被中置规则接管",
+                RuleLogicCheckTypeVO.TAKE_OVER.getCode(),
+                result.getCode()
+        );
+        Assert.assertNull("被接管时不应返回奖品ID", result.getData().getAwardId());
+        Assert.assertEquals("rule_lock", result.getRuleModel());
+    }
+
+    private void assertCenterAllow(Integer drawnAwardId, Integer expectedAwardId) {
+        RuleActionEntity<RuleActionEntity.RaffleCenterEntity> result = filterCenterLock(drawnAwardId);
+        Assert.assertEquals(
+                "奖品 " + drawnAwardId + " 已满足解锁次数时应放行",
+                RuleLogicCheckTypeVO.ALLOW.getCode(),
+                result.getCode()
+        );
+        Assert.assertEquals(expectedAwardId, result.getData().getAwardId());
+    }
+
+    private RuleActionEntity<RuleActionEntity.RaffleCenterEntity> filterCenterLock(Integer awardId) {
+        RuleMatterEntity matter = new RuleMatterEntity();
+        matter.setUserId(NORMAL_USER_ID);
+        matter.setStrategyId(STRATEGY_ID);
+        matter.setAwardId(awardId);
+        matter.setRuleModel("rule_lock");
+        return ruleLockFilter.filter(matter);
+    }
+
+    /** 通过反射读取 RuleLockFilter 中模拟的用户抽奖次数 */
+    private Integer readRaffleCnt() {
+        try {
+            Field field = RuleLockFilter.class.getDeclaredField("raffleCnt");
+            field.setAccessible(true);
+            return (Integer) field.get(ruleLockFilter);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("读取 raffleCnt 失败", e);
+        }
+    }
+
+    /** 通过反射修改 RuleLockFilter 中模拟的用户抽奖次数 */
+    private void setRaffleCnt(Integer raffleCnt) throws Exception {
+        Field field = RuleLockFilter.class.getDeclaredField("raffleCnt");
+        field.setAccessible(true);
+        field.set(ruleLockFilter, raffleCnt);
     }
 
     private RaffleAwardEntity raffle(Long userId) {

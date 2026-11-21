@@ -2,6 +2,7 @@ package cn.syo.infrastructure.persistent.dao;
 
 import cn.syo.infrastructure.persistent.po.StrategyAward;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -25,4 +26,11 @@ public interface IStrategyAwardDao {
      * @return 策略对应的策略奖品列表
      */
     List<StrategyAward> queryStrategyAwardListByStrategyId(Integer strategyId);
+
+    /**
+     * @param strategyId 策略ID
+     * @param awardId 奖品ID
+     * @return 策略奖品规则模型
+     */
+    String queryStrategyAwardRuleModels(@Param("strategy_id") Integer strategyId, @Param("award_id") Integer awardId);
 }

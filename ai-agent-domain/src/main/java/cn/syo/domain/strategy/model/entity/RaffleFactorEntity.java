@@ -24,4 +24,9 @@ public class RaffleFactorEntity {
      * 策略ID
      */
     private Integer strategyId;
+
+    /**
+     * 策略ID
+     */
+    private Integer awardId;
 }

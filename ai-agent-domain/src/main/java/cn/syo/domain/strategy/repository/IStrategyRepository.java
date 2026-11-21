@@ -3,6 +3,7 @@ package cn.syo.domain.strategy.repository;
 
 import cn.syo.domain.strategy.model.entity.StrategyAwardEntity;
 import cn.syo.domain.strategy.model.entity.StrategyEntity;
+import cn.syo.domain.strategy.model.vo.StrategyAwardRuleModels;
 
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,14 @@ public interface IStrategyRepository {
      * @return 策略奖品实体列表
      */
     List<StrategyAwardEntity> queryStrategyAwardListByStrategyId(Integer strategyId);
+
+    /**
+     * 根据策略ID和奖品ID查询策略奖品规则模型
+     * @param strategyId 策略ID
+     * @param awardId 奖品ID
+     * @return 策略奖品规则模型
+     */
+    StrategyAwardRuleModels queryStrategyAwardRuleModels(Integer strategyId, Integer awardId);
 
     /**
      * 将策略对应的奖品速查表存放至Redis

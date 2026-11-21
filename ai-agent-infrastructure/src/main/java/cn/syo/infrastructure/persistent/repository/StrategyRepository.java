@@ -2,6 +2,7 @@ package cn.syo.infrastructure.persistent.repository;
 
 import cn.syo.domain.strategy.model.entity.StrategyAwardEntity;
 import cn.syo.domain.strategy.model.entity.StrategyEntity;
+import cn.syo.domain.strategy.model.vo.StrategyAwardRuleModels;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
 import cn.syo.infrastructure.persistent.dao.IStrategyAwardDao;
 import cn.syo.infrastructure.persistent.dao.IStrategyAwardRuleDao;
@@ -71,6 +72,12 @@ public class StrategyRepository implements IStrategyRepository {
 
         redisService.setValue(cacheKey, strategyAwardEntityList);
         return strategyAwardEntityList;
+    }
+
+    @Override
+    public StrategyAwardRuleModels queryStrategyAwardRuleModels(Integer strategyId, Integer awardId) {
+        String ruleModels = strategyAwardDao.queryStrategyAwardRuleModels(strategyId, awardId);
+        return StrategyAwardRuleModels.builder().strategyId(strategyId).awardId(awardId).ruleModels(ruleModels).build();
     }
 
     @Override

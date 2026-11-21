@@ -4,6 +4,7 @@ import cn.syo.domain.strategy.model.entity.RaffleAwardEntity;
 import cn.syo.domain.strategy.model.entity.RaffleFactorEntity;
 import cn.syo.domain.strategy.model.entity.RuleActionEntity;
 import cn.syo.domain.strategy.model.vo.RuleLogicCheckTypeVO;
+import cn.syo.domain.strategy.model.vo.StrategyAwardRuleModels;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
 import cn.syo.domain.strategy.service.armory.IStrategyDispatchService;
 import cn.syo.domain.strategy.service.rule.factory.DefaultLogicFactory;
@@ -33,13 +34,22 @@ public abstract class AbstractRaffleStrategy implements IRaffleStrategy {
     }
 
     /**
-     * 抽奖前过滤（由之类实现）
+     * 抽奖前过滤（由子类实现）
      * @param raffleFactorEntity 抽奖因子
      * @param logics 规则（需要查询数据库的到）
      * @return 过滤结果
      */
     protected abstract RuleActionEntity<RuleActionEntity.RaffleBeforeEntity> doCheckRaffleBeforeLogic
-            (RaffleFactorEntity raffleFactorEntity, String... logics);
+        (RaffleFactorEntity raffleFactorEntity, String... logics);
+
+    /**
+     * 抽奖中过滤（由子类实现）
+     * @param raffleFactorEntity 抽奖因子
+     * @param logics 规则（需要查询数据库的到）
+     * @return 过滤结果
+     */
+    protected abstract RuleActionEntity<RuleActionEntity.RaffleCenterEntity> doCheckRaffleCenterLogic
+        (RaffleFactorEntity raffleFactorEntity, String... logics);
 
     @Override
     public RaffleAwardEntity performRaffle(RaffleFactorEntity raffleFactorEntity) {
@@ -59,6 +69,7 @@ public abstract class AbstractRaffleStrategy implements IRaffleStrategy {
 
         List<String> ruleModels = strategyRepository.queryStrategyRuleModels(strategyId);
 
+        Integer awardId = null;
         if (!CollectionUtils.isEmpty(ruleModels)) {
             log.info("strategy:{}有前置抽奖过滤器", strategyId);
             var ruleActionEntity = doCheckRaffleBeforeLogic(raffleFactorEntity, ruleModels.toArray(new String[0]));
@@ -74,16 +85,29 @@ public abstract class AbstractRaffleStrategy implements IRaffleStrategy {
                     // 权重根据返回的信息进行抽奖
                     RuleActionEntity.RaffleBeforeEntity raffleBeforeEntity = ruleActionEntity.getData();
                     String ruleWeightValueKey = raffleBeforeEntity.getRuleWeightKey();
-                    Integer awardId = strategyDispatchService.getRandomAwardId(strategyId, ruleWeightValueKey);
-                    return RaffleAwardEntity.builder()
-                            .awardId(awardId)
-                            .build();
+                    awardId = strategyDispatchService.getRandomAwardId(strategyId, ruleWeightValueKey);
                 }
             }
         }
 
         // 4. 默认抽奖流程
-        Integer awardId = strategyDispatchService.getRandomAwardId(strategyId);
+        if (awardId == null) {
+            awardId = strategyDispatchService.getRandomAwardId(strategyId);
+        }
+        raffleFactorEntity.setAwardId(awardId);
+
+        // 5. 中置校验
+        StrategyAwardRuleModels awardRuleModels = strategyRepository.queryStrategyAwardRuleModels(strategyId, awardId);
+        String[] centerRulesModes = awardRuleModels.getCenterRulesModes();
+        var raffleCenterEntityRuleActionEntity = doCheckRaffleCenterLogic(raffleFactorEntity, centerRulesModes);
+        // 被中置校验则走兜底
+        if (raffleCenterEntityRuleActionEntity != null
+                && raffleCenterEntityRuleActionEntity.getCode().equalsIgnoreCase(RuleLogicCheckTypeVO.TAKE_OVER.getCode())) {
+            log.info("【临时日志】中奖中规则拦截，通过抽奖后规则 rule_luck_award 走兜底奖励。");
+            return RaffleAwardEntity.builder()
+                    .awardDesc("中奖中规则拦截，通过抽奖后规则 rule_luck_award 走兜底奖励。")
+                    .build();
+        }
 
         return RaffleAwardEntity.builder()
                 .awardId(awardId)

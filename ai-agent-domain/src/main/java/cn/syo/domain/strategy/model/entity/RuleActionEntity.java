@@ -55,8 +55,21 @@ public class RuleActionEntity<T extends RuleActionEntity.RaffleEntity> {
         private Integer awardId;
     }
 
+    @EqualsAndHashCode(callSuper = true)
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     static public class RaffleCenterEntity extends RaffleEntity {
+        /**
+         * 策略ID
+         */
+        private Integer strategyId;
 
+        /**
+         * 奖品ID，如果被黑名单规则拦截则这里显示过滤结果
+         */
+        private Integer awardId;
     }
 
     static public class RaffleAfterEntity extends RaffleEntity {
