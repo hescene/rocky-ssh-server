@@ -1,4 +1,4 @@
-package cn.syo.domain.strategy.service;
+package cn.syo.domain.strategy.service.armory;
 
 /**
  * @author syo

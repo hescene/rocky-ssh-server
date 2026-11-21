@@ -1,9 +1,9 @@
 package cn.syo.test.strategy;
 
-import cn.syo.domain.strategy.model.StrategyAwardEntity;
+import cn.syo.domain.strategy.model.entity.StrategyAwardEntity;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
-import cn.syo.domain.strategy.service.IStrategyArmoryService;
-import cn.syo.domain.strategy.service.IStrategyDispatchService;
+import cn.syo.domain.strategy.service.armory.IStrategyArmoryService;
+import cn.syo.domain.strategy.service.armory.IStrategyDispatchService;
 import cn.syo.infrastructure.persistent.redis.IRedisService;
 import cn.syo.types.common.Constants;
 import jakarta.annotation.Resource;
@@ -32,7 +32,7 @@ import static cn.syo.domain.common.CommonTools.redisKeyJoin;
 @Slf4j
 @RunWith(SpringRunner.class)
 @SpringBootTest
-public class StrategyServiceTest {
+public class StrategyArmoryDispatchServiceTest {
 
     private static final Integer STRATEGY_ID = 100001;
 

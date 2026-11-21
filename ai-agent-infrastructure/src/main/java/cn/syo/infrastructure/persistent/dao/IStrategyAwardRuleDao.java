@@ -25,4 +25,13 @@ public interface IStrategyAwardRuleDao {
      * @return 策略奖品权重规则
      */
     StrategyAwardRule queryStrategyAwardWeightRuleById(@Param("strategy_id") Integer strategyId);
+
+    /**
+     * 查询策略黑名单规则
+     * @param strategyId 策略ID
+     * @param awardId 奖品ID（如果是策略规则，也就是抽奖前置过滤则无需这个字段）
+     * @param ruleModel 规则模型
+     * @return 规则字符串（需要后续字符串处理）
+     */
+    String queryStrategyAwardRuleValue(@Param("strategy_id") Integer strategyId, @Param("award_id") Integer awardId, @Param("rule_model") String ruleModel);
 }

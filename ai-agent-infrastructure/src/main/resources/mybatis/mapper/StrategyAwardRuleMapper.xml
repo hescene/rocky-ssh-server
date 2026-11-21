@@ -25,4 +25,16 @@
         where rule_model="rule_weight" and strategy_id=#{strategy_id}
     </select>
 
+    <select id="queryStrategyAwardRuleValue" resultType="java.lang.String">
+        select rule_value
+        from strategy_award_rule
+        where strategy_id = #{strategy_id}
+          and rule_model = #{rule_model}
+        <if test="award_id != null">
+            and award_id = #{award_id}
+        </if>
+    </select>
+
+
+
 </mapper>

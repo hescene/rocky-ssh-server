@@ -1,4 +1,4 @@
-package cn.syo.domain.strategy.model;
+package cn.syo.domain.strategy.model.entity;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

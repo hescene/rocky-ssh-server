@@ -1,7 +1,8 @@
 package cn.syo.domain.strategy.repository;
 
 
-import cn.syo.domain.strategy.model.StrategyAwardEntity;
+import cn.syo.domain.strategy.model.entity.StrategyAwardEntity;
+import cn.syo.domain.strategy.model.entity.StrategyEntity;
 
 import java.util.List;
 import java.util.Map;
@@ -66,4 +67,20 @@ public interface IStrategyRepository {
      * @return 查询策略的规则模型
      */
     List<String> queryStrategyRuleModels(Integer strategyId);
+
+    /**
+     * 查询策略黑名单规则
+     * @param strategyId 策略ID
+     * @param awardId 奖品ID（如果是策略规则，也就是抽奖前置过滤则无需这个字段）
+     * @param ruleModel 规则模型
+     * @return 规则字符串（需要后续字符串处理）
+     */
+    String queryStrategyAwardRuleValue(Integer strategyId, Integer awardId, String ruleModel);
+
+    /**
+     * 根据策略ID查询策略实体
+     * @param strategyId 策略ID
+     * @return 策略实体
+     */
+    StrategyEntity queryStrategyEntityByStrategyId(Integer strategyId);
 }

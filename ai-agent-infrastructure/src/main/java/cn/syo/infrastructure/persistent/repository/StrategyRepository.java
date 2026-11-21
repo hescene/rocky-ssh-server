@@ -1,6 +1,7 @@
 package cn.syo.infrastructure.persistent.repository;
 
-import cn.syo.domain.strategy.model.StrategyAwardEntity;
+import cn.syo.domain.strategy.model.entity.StrategyAwardEntity;
+import cn.syo.domain.strategy.model.entity.StrategyEntity;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
 import cn.syo.infrastructure.persistent.dao.IStrategyAwardDao;
 import cn.syo.infrastructure.persistent.dao.IStrategyAwardRuleDao;
@@ -11,11 +12,10 @@ import cn.syo.infrastructure.persistent.po.StrategyAwardRule;
 import cn.syo.infrastructure.persistent.redis.IRedisService;
 import cn.syo.types.common.Constants;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
-
 import java.util.*;
 import java.util.stream.Collectors;
-
 import static cn.syo.domain.common.CommonTools.redisKeyJoin;
 
 /**
@@ -23,6 +23,7 @@ import static cn.syo.domain.common.CommonTools.redisKeyJoin;
  * @description 抽奖策略领域仓储服务实现
  * @date 2026-10-14 18:51
  */
+@Slf4j
 @Repository
 public class StrategyRepository implements IStrategyRepository {
 
@@ -40,9 +41,15 @@ public class StrategyRepository implements IStrategyRepository {
 
     @Override
     public List<StrategyAwardEntity> queryStrategyAwardListByStrategyId(Integer strategyId) {
-        // 1. 优先从缓存中读取
+        // 1. 优先从缓存中读取；缓存格式变更（如实体类调整）时清理后回源数据库
         String cacheKey = redisKeyJoin(Constants.RedisKey.STRATEGY_AWARD_KEY, strategyId.toString());
-        List<StrategyAwardEntity> strategyAwardEntityList = redisService.getValue(cacheKey);
+        List<StrategyAwardEntity> strategyAwardEntityList = null;
+        try {
+            strategyAwardEntityList = redisService.getValue(cacheKey);
+        } catch (Exception e) {
+            log.warn("策略 {} 奖品配置缓存读取失败，清理缓存后回源数据库", strategyId, e);
+            redisService.remove(cacheKey);
+        }
         if (strategyAwardEntityList != null && !strategyAwardEntityList.isEmpty()) {
             return strategyAwardEntityList;
         }
@@ -132,5 +139,20 @@ public class StrategyRepository implements IStrategyRepository {
         }
 
         return Arrays.stream(strategy.getRuleModels().split(Constants.SPLIT)).toList();
+    }
+
+    @Override
+    public String queryStrategyAwardRuleValue(Integer strategyId, Integer awardId, String ruleModel) {
+        return strategyAwardRuleDao.queryStrategyAwardRuleValue(strategyId, awardId, ruleModel);
+    }
+
+    @Override
+    public StrategyEntity queryStrategyEntityByStrategyId(Integer strategyId) {
+        Strategy strategy = strategyDao.queryStrategyById(strategyId);
+        return StrategyEntity.builder()
+                .strategyId(strategy.getStrategyId())
+                .strategyDesc(strategy.getStrategyDesc())
+                .ruleModels(strategy.getRuleModels())
+                .build();
     }
 }

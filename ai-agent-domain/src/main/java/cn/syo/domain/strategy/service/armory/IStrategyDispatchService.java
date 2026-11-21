@@ -1,6 +1,4 @@
-package cn.syo.domain.strategy.service;
-
-import cn.syo.types.common.Constants;
+package cn.syo.domain.strategy.service.armory;
 
 /**
  * @author syo
