@@ -9,8 +9,8 @@ import cn.syo.domain.strategy.model.vo.StrategyAwardRuleModels;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
 import cn.syo.domain.strategy.service.armory.IStrategyArmoryService;
 import cn.syo.domain.strategy.service.raffle.IRaffleStrategy;
+import cn.syo.domain.strategy.service.rule.chain.BeforeRuleChain;
 import cn.syo.domain.strategy.service.rule.impl.RuleLockFilter;
-import cn.syo.domain.strategy.service.rule.impl.RuleWeightFilter;
 import cn.syo.infrastructure.persistent.redis.IRedisService;
 import cn.syo.types.common.Constants;
 import jakarta.annotation.Resource;
@@ -69,20 +69,20 @@ public class DefaultRaffleStrategyTest {
     private IStrategyRepository strategyRepository;
 
     @Resource
-    private RuleWeightFilter ruleWeightFilter;
+    private RuleLockFilter ruleLockFilter;
 
     @Resource
-    private RuleLockFilter ruleLockFilter;
+    private BeforeRuleChain beforeRuleChain;
 
     @Resource
     private IRedisService redisService;
 
-    private Integer originUserScore;
+    private Integer currentUserScore = 4500;
     private Integer originRaffleCnt;
 
     @Before
     public void setUp() {
-        originUserScore = ruleWeightFilter.userScore;
+        currentUserScore = 4500;
         originRaffleCnt = readRaffleCnt();
         clearStrategyCache();
         Assert.assertTrue("装配策略 " + STRATEGY_ID + " 应返回成功", strategyArmoryService.assembleLotteryStrategy(STRATEGY_ID));
@@ -90,8 +90,20 @@ public class DefaultRaffleStrategyTest {
 
     @After
     public void tearDown() throws Exception {
-        ruleWeightFilter.userScore = originUserScore;
+        currentUserScore = 4500;
         setRaffleCnt(originRaffleCnt);
+    }
+
+    @Test
+    public void test_chainBuildUsesIndependentNodes() {
+        var chainA = beforeRuleChain.buildChain(List.of("rule_blacklist", "rule_weight"));
+        var chainB = beforeRuleChain.buildChain(List.of("rule_blacklist"));
+
+        Assert.assertNotNull("黑名单+权重规则应能构建过滤链", chainA);
+        Assert.assertNotNull("仅有黑名单规则时也应能构建过滤链", chainB);
+        Assert.assertNotSame("每次构建必须使用独立节点，避免并发共享 next 指针", chainA, chainB);
+        Assert.assertNull("没有匹配规则时应返回 null，由调用方放行",
+                beforeRuleChain.buildChain(List.of("rule_unknown")));
     }
 
     @Test
@@ -310,6 +322,7 @@ public class DefaultRaffleStrategyTest {
         return raffleStrategy.performRaffle(RaffleFactorEntity.builder()
                 .userId(userId)
                 .strategyId(STRATEGY_ID)
+                .useScore(currentUserScore)
                 .build());
     }
 
@@ -367,10 +380,8 @@ public class DefaultRaffleStrategyTest {
         }
     }
 
-    /** 通过反射修改 RuleWeightFilter 中的模拟用户积分 */
-    private void setUserScore(int score) throws Exception {
-        Field field = RuleWeightFilter.class.getDeclaredField("userScore");
-        field.setAccessible(true);
-        field.set(ruleWeightFilter, score);
+    /** 设置本次抽奖使用的模拟用户积分 */
+    private void setUserScore(int score) {
+        currentUserScore = score;
     }
 }

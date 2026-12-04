@@ -7,6 +7,8 @@ import cn.syo.domain.strategy.model.vo.RuleLogicCheckTypeVO;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
 import cn.syo.domain.strategy.service.armory.IStrategyDispatchService;
 import cn.syo.domain.strategy.service.rule.ILogicFilter;
+import cn.syo.domain.strategy.service.rule.chain.BeforeRuleChain;
+import cn.syo.domain.strategy.service.rule.chain.FilterChain;
 import cn.syo.domain.strategy.service.rule.factory.DefaultLogicFactory;
 import cn.syo.domain.user.repository.IUserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -28,62 +30,47 @@ public class DefaultRaffleStrategy extends AbstractRaffleStrategy {
     @Resource
     private DefaultLogicFactory logicFactory;
 
+    @Resource
+    private BeforeRuleChain beforeRuleChain;
+
     public DefaultRaffleStrategy(IStrategyRepository repository, IStrategyDispatchService strategyDispatch, IUserRepository userRepository) {
         super(repository, strategyDispatch, userRepository);
     }
 
     @Override
+    @SuppressWarnings("all")
     protected RuleActionEntity<RuleActionEntity.RaffleBeforeEntity> doCheckRaffleBeforeLogic(RaffleFactorEntity raffleFactorEntity, String... logics) {
-        // 1. 获取过滤器
-        Map<String, ILogicFilter<RuleActionEntity.RaffleBeforeEntity>> logicFilterGroup = logicFactory.openLogicFilter();
 
-        // 2. 黑名单规则优先过滤
-        String ruleBackList = Arrays.stream(logics)
-                .filter(str -> str.contains(DefaultLogicFactory.RuleModel.RULE_BLACKLIST.getCode()))
-                .findFirst()
-                .orElse(null);
-
-        // 3. 先解决黑名单过滤器
-        if (StringUtils.isNotBlank(ruleBackList)) {
-            ILogicFilter<RuleActionEntity.RaffleBeforeEntity> logicFilter =
-                    logicFilterGroup.get(DefaultLogicFactory.RuleModel.RULE_BLACKLIST.getCode());
-            RuleMatterEntity ruleMatterEntity = new RuleMatterEntity();
-            ruleMatterEntity.setUserId(raffleFactorEntity.getUserId());
-            ruleMatterEntity.setAwardId(ruleMatterEntity.getAwardId());
-            ruleMatterEntity.setStrategyId(raffleFactorEntity.getStrategyId());
-            ruleMatterEntity.setRuleModel(DefaultLogicFactory.RuleModel.RULE_BLACKLIST.getCode());
-            RuleActionEntity<RuleActionEntity.RaffleBeforeEntity> ruleActionEntity =
-                logicFilter.filter(ruleMatterEntity);
-            // 如果需要接管则返回
-            if (!RuleLogicCheckTypeVO.ALLOW.getCode().equals(ruleActionEntity.getCode())) {
-                return ruleActionEntity;
-            }
+        // 1. 没有前置规则直接放行
+        if (logics == null || logics.length == 0) {
+            return allowBefore();
         }
 
-        // 4. 顺序过滤剩余规则
-        List<String> ruleList = Arrays.stream(logics)
-                .filter(s -> !s.equals(DefaultLogicFactory.RuleModel.RULE_BLACKLIST.getCode()))
-                .toList();
+        // 2. 构建链式对象
+        FilterChain.FilterChainNode<RuleMatterEntity, RuleActionEntity> chainNode = beforeRuleChain.buildChain(List.of(logics));
 
-        RuleActionEntity<RuleActionEntity.RaffleBeforeEntity> ruleActionEntity = null;
-        for (String ruleModel : ruleList) {
-            ILogicFilter<RuleActionEntity.RaffleBeforeEntity> logicFilter = logicFilterGroup.get(ruleModel);
-            if (logicFilter == null) {
-                log.warn("未找到规则 {} 对应的过滤器，跳过该规则", ruleModel);
-                continue;
-            }
-            RuleMatterEntity ruleMatterEntity = new RuleMatterEntity();
-            ruleMatterEntity.setUserId(raffleFactorEntity.getUserId());
-            ruleMatterEntity.setAwardId(ruleMatterEntity.getAwardId());
-            ruleMatterEntity.setStrategyId(raffleFactorEntity.getStrategyId());
-            ruleMatterEntity.setRuleModel(ruleModel);
-            ruleActionEntity = logicFilter.filter(ruleMatterEntity);
-            // 非放行结果则顺序过滤
-            log.info("抽奖前规则过滤 userId: {} ruleModel: {} code: {} info: {}", raffleFactorEntity.getUserId(), ruleModel, ruleActionEntity.getCode(), ruleActionEntity.getInfo());
-            if (!RuleLogicCheckTypeVO.ALLOW.getCode().equals(ruleActionEntity.getCode())) return ruleActionEntity;
+        // 3. 没有匹配的规则节点则放行
+        if (chainNode == null) {
+            return allowBefore();
         }
 
-        return ruleActionEntity;
+        // 4. 构建matter
+        RuleMatterEntity ruleMatterEntity = new RuleMatterEntity();
+        ruleMatterEntity.setUserId(raffleFactorEntity.getUserId());
+        ruleMatterEntity.setAwardId(raffleFactorEntity.getAwardId());
+        ruleMatterEntity.setStrategyId(raffleFactorEntity.getStrategyId());
+        ruleMatterEntity.setUseScore(raffleFactorEntity.getUseScore());
+        ruleMatterEntity.setRuleModel(DefaultLogicFactory.RuleModel.RULE_BLACKLIST.getCode());
+
+        // 5. 过滤链条
+        return chainNode.filter(ruleMatterEntity);
+    }
+
+    private RuleActionEntity<RuleActionEntity.RaffleBeforeEntity> allowBefore() {
+        return RuleActionEntity.<RuleActionEntity.RaffleBeforeEntity>builder()
+                .code(RuleLogicCheckTypeVO.ALLOW.getCode())
+                .info(RuleLogicCheckTypeVO.ALLOW.getInfo())
+                .build();
     }
 
     @Override

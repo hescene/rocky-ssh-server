@@ -29,4 +29,9 @@ public class RaffleFactorEntity {
      * 策略ID
      */
     private Integer awardId;
+
+    /**
+     * 用户已使用的积分，用于权重规则
+     */
+    private Integer useScore;
 }
