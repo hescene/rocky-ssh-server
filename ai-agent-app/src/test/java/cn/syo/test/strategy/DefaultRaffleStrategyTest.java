@@ -11,6 +11,10 @@ import cn.syo.domain.strategy.service.armory.IStrategyArmoryService;
 import cn.syo.domain.strategy.service.raffle.IRaffleStrategy;
 import cn.syo.domain.strategy.service.rule.chain.BeforeRuleChain;
 import cn.syo.domain.strategy.service.rule.impl.RuleLockFilter;
+import cn.syo.domain.strategy.service.rule.tree.engine.RuleTreeExecuteEngine;
+import cn.syo.domain.strategy.service.rule.tree.factory.RuleTreeFactory;
+import cn.syo.domain.strategy.service.rule.tree.nodes.RuleLockNode;
+import cn.syo.domain.strategy.service.rule.tree.nodes.StockDecNode;
 import cn.syo.infrastructure.persistent.redis.IRedisService;
 import cn.syo.types.common.Constants;
 import jakarta.annotation.Resource;
@@ -48,6 +52,8 @@ public class DefaultRaffleStrategyTest {
     /** 非黑名单用户，会继续走权重过滤 */
     private static final Long NORMAL_USER_ID = 100002L;
     private static final Integer BLACKLIST_AWARD_ID = 100;
+    /** 兜底幸运奖 */
+    private static final int LUCK_AWARD_ID = 101;
 
     /** 权重规则 5000：102,103,104,105,107 */
     private static final String WEIGHT_KEY_5000 = "5000";
@@ -72,6 +78,15 @@ public class DefaultRaffleStrategyTest {
     private RuleLockFilter ruleLockFilter;
 
     @Resource
+    private RuleLockNode ruleLockNode;
+
+    @Resource
+    private StockDecNode stockDecNode;
+
+    @Resource
+    private RuleTreeExecuteEngine ruleTreeExecuteEngine;
+
+    @Resource
     private BeforeRuleChain beforeRuleChain;
 
     @Resource
@@ -83,6 +98,7 @@ public class DefaultRaffleStrategyTest {
     @Before
     public void setUp() {
         currentUserScore = 4500;
+        stockDecNode.setSoldOutAwardId(null);
         originRaffleCnt = readRaffleCnt();
         clearStrategyCache();
         Assert.assertTrue("装配策略 " + STRATEGY_ID + " 应返回成功", strategyArmoryService.assembleLotteryStrategy(STRATEGY_ID));
@@ -92,6 +108,7 @@ public class DefaultRaffleStrategyTest {
     public void tearDown() throws Exception {
         currentUserScore = 4500;
         setRaffleCnt(originRaffleCnt);
+        stockDecNode.setSoldOutAwardId(null);
     }
 
     @Test
@@ -239,9 +256,8 @@ public class DefaultRaffleStrategyTest {
         for (int i = 0; i < DRAW_TIMES; i++) {
             RaffleAwardEntity award = raffle(NORMAL_USER_ID);
             Assert.assertNotNull("第 " + (i + 1) + " 次抽奖结果不应为空", award);
-            if (award.getAwardId() == null) {
+            if (award.getAwardId() == LUCK_AWARD_ID) {
                 fallbackTimes++;
-                Assert.assertNotNull("进入兜底流程时应返回兜底提示信息", award.getAwardDesc());
             } else {
                 grantedTimes++;
                 Assert.assertTrue(
@@ -268,6 +284,45 @@ public class DefaultRaffleStrategyTest {
         Assert.assertTrue("抽奖结果必须落在策略配置奖品内：" + hits.keySet(), configuredAwards.containsAll(hits.keySet()));
         Assert.assertTrue("抽奖次数足够时不应出现兜底结果", hits.values().stream().mapToInt(Integer::intValue).sum() == DRAW_TIMES);
         Assert.assertTrue("已解锁的奖品 107 应能正常抽中，实际分布：" + hits, hits.containsKey(107));
+    }
+
+    @Test
+    public void test_treeLockedAwardFallsBackToLuckAward() throws Exception {
+        setRaffleCnt(0);
+        RaffleAwardEntity award = ruleTreeExecuteEngine.runEngine(treeMatter(107));
+        Assert.assertEquals("未解锁时应走 luck award 分支", LUCK_AWARD_ID, award.getAwardId().intValue());
+    }
+
+    @Test
+    public void test_treeUnlockedAwardPassesStock() throws Exception {
+        setRaffleCnt(10);
+        stockDecNode.setSoldOutAwardId(null);
+        RaffleAwardEntity award = ruleTreeExecuteEngine.runEngine(treeMatter(107));
+        Assert.assertEquals("已解锁且库存充足时应返回原奖品", 107, award.getAwardId().intValue());
+    }
+
+    @Test
+    public void test_treeStockInsufficientFallsBackToLuckAward() throws Exception {
+        setRaffleCnt(10);
+        stockDecNode.setSoldOutAwardId(108);
+        RaffleAwardEntity award = ruleTreeExecuteEngine.runEngine(treeMatter(108));
+        Assert.assertEquals("库存不足时应走 luck award 分支", LUCK_AWARD_ID, award.getAwardId().intValue());
+    }
+
+    @Test
+    public void test_treeUnlockedAwardWithStockReturnsAward() throws Exception {
+        setRaffleCnt(10);
+        stockDecNode.setSoldOutAwardId(null);
+        RaffleAwardEntity award = ruleTreeExecuteEngine.runEngine(treeMatter(108));
+        Assert.assertEquals("已解锁且库存充足时应返回原奖品", 108, award.getAwardId().intValue());
+    }
+
+    private RuleTreeFactory.RuleMatter treeMatter(Integer awardId) {
+        return RuleTreeFactory.RuleMatter.builder()
+                .userId(NORMAL_USER_ID)
+                .strategyId(STRATEGY_ID)
+                .awardId(awardId)
+                .build();
     }
 
     private void assertCenterTakeOver(Integer drawnAwardId) {
@@ -300,25 +355,21 @@ public class DefaultRaffleStrategyTest {
         return ruleLockFilter.filter(matter);
     }
 
-    /** 通过反射读取 RuleLockFilter 中模拟的用户抽奖次数 */
+    /** 读取规则树 lock 节点中模拟的用户抽奖次数 */
     private Integer readRaffleCnt() {
-        try {
-            Field field = RuleLockFilter.class.getDeclaredField("raffleCnt");
-            field.setAccessible(true);
-            return (Integer) field.get(ruleLockFilter);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("读取 raffleCnt 失败", e);
-        }
+        return ruleLockNode.getRaffleCnt();
     }
 
-    /** 通过反射修改 RuleLockFilter 中模拟的用户抽奖次数 */
+    /** 同步修改规则树节点和旧过滤器中模拟的用户抽奖次数 */
     private void setRaffleCnt(Integer raffleCnt) throws Exception {
+        ruleLockNode.setRaffleCnt(raffleCnt);
+
         Field field = RuleLockFilter.class.getDeclaredField("raffleCnt");
         field.setAccessible(true);
         field.set(ruleLockFilter, raffleCnt);
     }
 
-    private RaffleAwardEntity raffle(Long userId) {
+    private RaffleAwardEntity raffle(Long userId) throws Exception {
         return raffleStrategy.performRaffle(RaffleFactorEntity.builder()
                 .userId(userId)
                 .strategyId(STRATEGY_ID)
@@ -326,7 +377,7 @@ public class DefaultRaffleStrategyTest {
                 .build());
     }
 
-    private Map<Integer, Integer> draw(Long userId, int times) {
+    private Map<Integer, Integer> draw(Long userId, int times) throws Exception {
         Map<Integer, Integer> hits = new HashMap<>();
         for (int i = 0; i < times; i++) {
             RaffleAwardEntity award = raffle(userId);

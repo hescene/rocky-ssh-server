@@ -10,12 +10,11 @@ import cn.syo.domain.strategy.service.rule.ILogicFilter;
 import cn.syo.domain.strategy.service.rule.chain.BeforeRuleChain;
 import cn.syo.domain.strategy.service.rule.chain.FilterChain;
 import cn.syo.domain.strategy.service.rule.factory.DefaultLogicFactory;
+import cn.syo.domain.strategy.service.rule.tree.engine.RuleTreeExecuteEngine;
 import cn.syo.domain.user.repository.IUserRepository;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
-import javax.annotation.Resource;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -33,8 +32,8 @@ public class DefaultRaffleStrategy extends AbstractRaffleStrategy {
     @Resource
     private BeforeRuleChain beforeRuleChain;
 
-    public DefaultRaffleStrategy(IStrategyRepository repository, IStrategyDispatchService strategyDispatch, IUserRepository userRepository) {
-        super(repository, strategyDispatch, userRepository);
+    public DefaultRaffleStrategy(IStrategyRepository repository, IStrategyDispatchService strategyDispatch, IUserRepository userRepository, RuleTreeExecuteEngine ruleTreeExecuteEngine) {
+        super(repository, strategyDispatch, userRepository, ruleTreeExecuteEngine);
     }
 
     @Override
@@ -79,7 +78,6 @@ public class DefaultRaffleStrategy extends AbstractRaffleStrategy {
                 .code(RuleLogicCheckTypeVO.ALLOW.getCode())
                 .info(RuleLogicCheckTypeVO.ALLOW.getInfo())
                 .build();
-
         Map<String, ILogicFilter<RuleActionEntity.RaffleCenterEntity>> logicFilterGroup = logicFactory.openLogicFilter();
 
         RuleActionEntity<RuleActionEntity.RaffleCenterEntity> ruleActionEntity = null;

@@ -15,5 +15,5 @@ public interface IRaffleStrategy {
      * @param raffleFactorEntity 抽奖因子
      * @return 抽奖结果
      */
-    RaffleAwardEntity performRaffle(RaffleFactorEntity raffleFactorEntity);
+    RaffleAwardEntity performRaffle(RaffleFactorEntity raffleFactorEntity) throws Exception;
 }

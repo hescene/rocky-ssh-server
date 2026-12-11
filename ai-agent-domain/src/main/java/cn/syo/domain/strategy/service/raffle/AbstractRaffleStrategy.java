@@ -4,10 +4,11 @@ import cn.syo.domain.strategy.model.entity.RaffleAwardEntity;
 import cn.syo.domain.strategy.model.entity.RaffleFactorEntity;
 import cn.syo.domain.strategy.model.entity.RuleActionEntity;
 import cn.syo.domain.strategy.model.vo.RuleLogicCheckTypeVO;
-import cn.syo.domain.strategy.model.vo.StrategyAwardRuleModels;
 import cn.syo.domain.strategy.repository.IStrategyRepository;
 import cn.syo.domain.strategy.service.armory.IStrategyDispatchService;
 import cn.syo.domain.strategy.service.rule.factory.DefaultLogicFactory;
+import cn.syo.domain.strategy.service.rule.tree.engine.RuleTreeExecuteEngine;
+import cn.syo.domain.strategy.service.rule.tree.factory.RuleTreeFactory;
 import cn.syo.domain.user.repository.IUserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -25,12 +26,15 @@ public abstract class AbstractRaffleStrategy implements IRaffleStrategy {
     protected final IStrategyDispatchService strategyDispatchService;
     protected final IStrategyRepository strategyRepository;
     protected final IUserRepository userRepository;
+    protected final RuleTreeExecuteEngine ruleTreeExecuteEngine;
 
     // 通过子类构造函数注入
-    public AbstractRaffleStrategy(IStrategyRepository repository, IStrategyDispatchService strategyDispatch, IUserRepository userRepository) {
+    public AbstractRaffleStrategy(IStrategyRepository repository, IStrategyDispatchService strategyDispatch,
+            IUserRepository userRepository, RuleTreeExecuteEngine ruleTreeExecuteEngine) {
         this.strategyRepository = repository;
         this.strategyDispatchService = strategyDispatch;
         this.userRepository = userRepository;
+        this.ruleTreeExecuteEngine = ruleTreeExecuteEngine;
     }
 
     /**
@@ -52,11 +56,12 @@ public abstract class AbstractRaffleStrategy implements IRaffleStrategy {
         (RaffleFactorEntity raffleFactorEntity, String... logics);
 
     @Override
-    public RaffleAwardEntity performRaffle(RaffleFactorEntity raffleFactorEntity) {
+    public RaffleAwardEntity performRaffle(RaffleFactorEntity raffleFactorEntity) throws Exception {
         // 1. 校验参数
         Long userId = raffleFactorEntity.getUserId();
         Integer strategyId = raffleFactorEntity.getStrategyId();
 
+        // 2. 合法性校验
         if (Objects.equals(userId, null) || userRepository.queryUserByUserId(userId) == null) {
             log.error("抽奖的用户ID不能为空");
             return null;
@@ -67,8 +72,10 @@ public abstract class AbstractRaffleStrategy implements IRaffleStrategy {
             return null;
         }
 
+        // 3. 查询前置规则
         List<String> ruleModels = strategyRepository.queryStrategyRuleModels(strategyId);
 
+        // 4. 根据不同前置规则进行抽奖区分
         Integer awardId = null;
         if (!CollectionUtils.isEmpty(ruleModels)) {
             log.info("strategy:{}有前置抽奖过滤器", strategyId);
@@ -90,27 +97,19 @@ public abstract class AbstractRaffleStrategy implements IRaffleStrategy {
             }
         }
 
-        // 4. 默认抽奖流程
+        // 5. 前置规则默认抽奖流程
         if (awardId == null) {
             awardId = strategyDispatchService.getRandomAwardId(strategyId);
         }
         raffleFactorEntity.setAwardId(awardId);
 
-        // 5. 中置校验
-        StrategyAwardRuleModels awardRuleModels = strategyRepository.queryStrategyAwardRuleModels(strategyId, awardId);
-        String[] centerRulesModes = awardRuleModels.getCenterRulesModes();
-        var raffleCenterEntityRuleActionEntity = doCheckRaffleCenterLogic(raffleFactorEntity, centerRulesModes);
-        // 被中置校验则走兜底
-        if (raffleCenterEntityRuleActionEntity != null
-                && raffleCenterEntityRuleActionEntity.getCode().equalsIgnoreCase(RuleLogicCheckTypeVO.TAKE_OVER.getCode())) {
-            log.info("【临时日志】中奖中规则拦截，通过抽奖后规则 rule_luck_award 走兜底奖励。");
-            return RaffleAwardEntity.builder()
-                    .awardDesc("中奖中规则拦截，通过抽奖后规则 rule_luck_award 走兜底奖励。")
-                    .build();
-        }
-
-        return RaffleAwardEntity.builder()
+        // 6. 中置和后置抽奖处理
+        var ruleMatter = RuleTreeFactory.RuleMatter.builder()
+                .userId(userId)
+                .strategyId(strategyId)
                 .awardId(awardId)
                 .build();
+
+        return ruleTreeExecuteEngine.runEngine(ruleMatter);
     }
 }
