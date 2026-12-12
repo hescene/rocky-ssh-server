@@ -1,4 +1,4 @@
-package cn.syo.api.dto.resp;
+package cn.syo.api.model.resp;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class SessionInfoRespDTO {
+public class SessionInfoRespVO {
     String appId;
     String agentId;
     String userId;

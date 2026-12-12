@@ -1,16 +1,15 @@
 package cn.syo.trigger.http.controller;
 
-import cn.syo.api.dto.req.AuthLoginUserReqDTO;
-import cn.syo.api.dto.req.AuthLogoutReqDTO;
-import cn.syo.api.dto.req.AuthRefreshTokenReqDTO;
-import cn.syo.api.dto.req.AuthRegisterUserReqDTO;
-import cn.syo.api.dto.resp.AuthLoginUserRespDTO;
-import cn.syo.api.dto.resp.AuthRefreshTokenRespDTO;
-import cn.syo.api.dto.resp.AuthRegisterUserRespDTO;
+import cn.syo.api.model.req.AuthLoginUserReqDTO;
+import cn.syo.api.model.req.AuthLogoutReqDTO;
+import cn.syo.api.model.req.AuthRefreshTokenReqDTO;
+import cn.syo.api.model.req.AuthRegisterUserReqDTO;
+import cn.syo.api.model.resp.AuthLoginUserRespVO;
+import cn.syo.api.model.resp.AuthRefreshTokenRespVO;
+import cn.syo.api.model.resp.AuthRegisterUserRespVO;
 import cn.syo.api.response.Response;
 import cn.syo.domain.user.model.dto.AuthResultDTO;
 import cn.syo.domain.user.service.auth.IUserAuthService;
-import cn.syo.types.enums.ResponseCode;
 import cn.syo.types.exception.AppException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +33,7 @@ public class UserAuthController {
     private IUserAuthService userAuthService;
 
     @PostMapping("login")
-    public Response<AuthLoginUserRespDTO> login(@RequestBody AuthLoginUserReqDTO authLoginUserReqDTO) {
+    public Response<AuthLoginUserRespVO> login(@RequestBody AuthLoginUserReqDTO authLoginUserReqDTO) {
         try {
             String username = authLoginUserReqDTO.getUsername();
             String password = authLoginUserReqDTO.getPassword();
@@ -45,7 +44,7 @@ public class UserAuthController {
 
             AuthResultDTO login = userAuthService.login(username, password, clientId);
 
-            AuthLoginUserRespDTO resp = AuthLoginUserRespDTO.builder()
+            AuthLoginUserRespVO resp = AuthLoginUserRespVO.builder()
                         .accessToken(login.getAccessToken())
                         .refreshToken(login.getRefreshToken())
                         .expiresIn(login.getExpiresIn())
@@ -62,7 +61,7 @@ public class UserAuthController {
     }
 
     @PostMapping("refresh_token")
-    public Response<AuthRefreshTokenRespDTO> refreshToken(@RequestBody AuthRefreshTokenReqDTO authRefreshTokenReqDTO) {
+    public Response<AuthRefreshTokenRespVO> refreshToken(@RequestBody AuthRefreshTokenReqDTO authRefreshTokenReqDTO) {
         try {
             String refreshToken = authRefreshTokenReqDTO.getRefreshToken();
             String clientId = authRefreshTokenReqDTO.getClientId();
@@ -72,7 +71,7 @@ public class UserAuthController {
 
             AuthResultDTO authResultDTO = userAuthService.refresh(refreshToken, clientId);
 
-            AuthRefreshTokenRespDTO resp = AuthRefreshTokenRespDTO.builder()
+            AuthRefreshTokenRespVO resp = AuthRefreshTokenRespVO.builder()
                         .accessToken(authResultDTO.getAccessToken())
                         .refreshToken(authResultDTO.getRefreshToken())
                         .expiresIn(authResultDTO.getExpiresIn())
@@ -106,7 +105,7 @@ public class UserAuthController {
     }
 
     @PostMapping("register")
-    public Response<AuthRegisterUserRespDTO> register(@RequestBody AuthRegisterUserReqDTO authRegisterUserReqDTO) {
+    public Response<AuthRegisterUserRespVO> register(@RequestBody AuthRegisterUserReqDTO authRegisterUserReqDTO) {
         try {
             String username = authRegisterUserReqDTO.getUsername();
             String password = authRegisterUserReqDTO.getPassword();
@@ -116,7 +115,7 @@ public class UserAuthController {
 
             AuthResultDTO authResultDTO = userAuthService.register(username, password);
 
-            AuthRegisterUserRespDTO resp = AuthRegisterUserRespDTO.builder()
+            AuthRegisterUserRespVO resp = AuthRegisterUserRespVO.builder()
                         .accessToken(authResultDTO.getAccessToken())
                         .refreshToken(authResultDTO.getRefreshToken())
                         .expiresIn(authResultDTO.getExpiresIn())

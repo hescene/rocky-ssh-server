@@ -1,4 +1,4 @@
-package cn.syo.api.dto.resp;
+package cn.syo.api.model.resp;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,7 +16,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ClientAgentConfigRespDTO {
+public class ClientAgentConfigRespVO {
     private String clientId;
     private String defaultModel;
     private List<String> models;

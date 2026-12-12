@@ -1,13 +1,13 @@
 package cn.syo.trigger.http.controller;
 
 import cn.syo.api.IAgentService;
-import cn.syo.api.dto.req.SshChatReqDTO;
-import cn.syo.api.dto.req.UserChatReqDTO;
-import cn.syo.api.dto.req.ClientSessionReqDTO;
-import cn.syo.api.dto.resp.AgentAppInfoDTO;
-import cn.syo.api.dto.resp.AgentInfoDTO;
-import cn.syo.api.dto.resp.DirectoryListingDTO;
-import cn.syo.api.dto.resp.SessionInfoRespDTO;
+import cn.syo.api.model.req.SshChatReqDTO;
+import cn.syo.api.model.req.UserChatReqDTO;
+import cn.syo.api.model.req.ClientSessionReqDTO;
+import cn.syo.api.model.resp.AgentAppInfoVO;
+import cn.syo.api.model.resp.AgentInfoVO;
+import cn.syo.api.model.resp.DirectoryListingVO;
+import cn.syo.api.model.resp.SessionInfoRespVO;
 import cn.syo.api.response.Response;
 import cn.syo.domain.agent.adapter.ISshChatServiceAdapter;
 import cn.syo.domain.agent.model.entity.ChatCommandEntity;
@@ -72,22 +72,22 @@ public class AgentServiceController implements IAgentService {
 
     @RequestMapping(value = "query_all_agent_app_info", method = RequestMethod.GET)
     @Override
-    public Response<List<AgentAppInfoDTO>> queryAllAgentAppInfo() {
+    public Response<List<AgentAppInfoVO>> queryAllAgentAppInfo() {
 
         try {
-            List<AgentAppInfoDTO> agentAppList = aiAgentAutoConfigProperty.getTables().values().stream().map(x -> AgentAppInfoDTO.builder()
+            List<AgentAppInfoVO> agentAppList = aiAgentAutoConfigProperty.getTables().values().stream().map(x -> AgentAppInfoVO.builder()
                     .name(x.getAgentApp().getName())
                     .id(x.getAgentApp().getId())
                     .desc(x.getAgentApp().getDesc())
                     .build()).toList();
-            return Response.<List<AgentAppInfoDTO>>builder()
+            return Response.<List<AgentAppInfoVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(agentAppList)
                     .build();
         } catch (Exception e) {
             log.error("❌ 查询智能体应用配置列表失败", e);
-            return Response.<List<AgentAppInfoDTO>>builder()
+            return Response.<List<AgentAppInfoVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(ResponseCode.UN_ERROR.getInfo())
                     .build();
@@ -96,7 +96,7 @@ public class AgentServiceController implements IAgentService {
 
     @RequestMapping(value = "query_app_agent_info", method = RequestMethod.GET)
     @Override
-    public Response<List<AgentInfoDTO>> queryAppAgentInfo(@RequestParam String agentAppId) {
+    public Response<List<AgentInfoVO>> queryAppAgentInfo(@RequestParam String agentAppId) {
 
         try {
             List<String> agentIdList = chatService.queryAppAllRegisteredAgentId(agentAppId);
@@ -104,11 +104,11 @@ public class AgentServiceController implements IAgentService {
             List<AiAgentConfigTableVO.AgentModule.Agent> agents = aiAgentAutoConfigProperty.getTables().get(agentAppId).getAgentModule().getAgents();
             List<AiAgentConfigTableVO.AgentModule.AgentWorkflow> agentWorkflows = aiAgentAutoConfigProperty.getTables().get(agentAppId).getAgentModule().getAgentWorkflows();
 
-            List<AgentInfoDTO> list1 = java.util.Collections.emptyList();
+            List<AgentInfoVO> list1 = java.util.Collections.emptyList();
             if (!Collections.isEmpty(agents)) {
                 list1 = agents.stream()
                         .filter(x -> agentIdList.contains(x.getAgentId()))
-                        .map(x -> AgentInfoDTO.builder()
+                        .map(x -> AgentInfoVO.builder()
                                 .agentAppId(agentAppId)
                                 .agentId(x.getAgentId())
                                 .agentName(x.getAgentName())
@@ -118,11 +118,11 @@ public class AgentServiceController implements IAgentService {
                         .toList();
             }
 
-            List<AgentInfoDTO> list2 = java.util.Collections.emptyList();
+            List<AgentInfoVO> list2 = java.util.Collections.emptyList();
             if (!Collections.isEmpty(agentWorkflows)) {
                 list2 = agentWorkflows.stream()
                         .filter(x -> agentIdList.contains(x.getAgentId()))
-                        .map(x -> AgentInfoDTO.builder()
+                        .map(x -> AgentInfoVO.builder()
                                 .agentAppId(agentAppId)
                                 .agentId(x.getAgentId())
                                 .agentName(x.getAgentWorkflowName())
@@ -132,17 +132,17 @@ public class AgentServiceController implements IAgentService {
                         .toList();
             }
 
-            ArrayList<AgentInfoDTO> result = new ArrayList<>();
+            ArrayList<AgentInfoVO> result = new ArrayList<>();
             result.addAll(list1);
             result.addAll(list2);
-            return Response.<List<AgentInfoDTO>>builder()
+            return Response.<List<AgentInfoVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(result)
                     .build();
         } catch (Exception e) {
             log.error("❌ 查询智能体应用Agent配置列表失败", e);
-            return Response.<List<AgentInfoDTO>>builder()
+            return Response.<List<AgentInfoVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(ResponseCode.UN_ERROR.getInfo())
                     .build();
@@ -151,18 +151,18 @@ public class AgentServiceController implements IAgentService {
 
     @RequestMapping(value = "query_client_session", method = RequestMethod.POST)
     @Override
-    public Response<List<SessionInfoRespDTO>> queryClientSession(@RequestBody ClientSessionReqDTO clientSessionReqDTO) {
+    public Response<List<SessionInfoRespVO>> queryClientSession(@RequestBody ClientSessionReqDTO clientSessionReqDTO) {
         try {
             List<Session> userSessions = chatService.getClientSessions(ClientSessionVO
                     .builder()
                     .appId(clientSessionReqDTO.getAppId())
                     .clientId(clientSessionReqDTO.getClientId())
                     .build());
-            List<SessionInfoRespDTO> result = java.util.Collections.emptyList();
+            List<SessionInfoRespVO> result = java.util.Collections.emptyList();
 
             if (!Collections.isEmpty(userSessions)) {
                 result = userSessions.stream()
-                        .map(x -> SessionInfoRespDTO.builder()
+                        .map(x -> SessionInfoRespVO.builder()
                                 .appId(clientSessionReqDTO.getAppId())
                                 .agentId(clientSessionReqDTO.getAgentId())
                                 .userId(clientSessionReqDTO.getClientId())
@@ -172,14 +172,14 @@ public class AgentServiceController implements IAgentService {
                         .toList();
             }
 
-            return Response.<List<SessionInfoRespDTO>>builder()
+            return Response.<List<SessionInfoRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(result)
                     .build();
         } catch (Exception e) {
             log.error("❌ 查询智能体应用Agent Session列表失败", e);
-            return Response.<List<SessionInfoRespDTO>>builder()
+            return Response.<List<SessionInfoRespVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(ResponseCode.UN_ERROR.getInfo())
                     .build();
@@ -200,19 +200,19 @@ public class AgentServiceController implements IAgentService {
 
     @RequestMapping(value = "query_directories", method = RequestMethod.GET)
     @Override
-    public Response<DirectoryListingDTO> queryDirectories(@RequestParam(required = false) String path) {
+    public Response<DirectoryListingVO> queryDirectories(@RequestParam(required = false) String path) {
         try {
             Path dir = WorkspaceRegistry.directoryOf(path);
-            List<DirectoryListingDTO.Entry> entries = WorkspaceRegistry.listDirectories(path).stream()
-                    .map(child -> DirectoryListingDTO.Entry.builder()
+            List<DirectoryListingVO.Entry> entries = WorkspaceRegistry.listDirectories(path).stream()
+                    .map(child -> DirectoryListingVO.Entry.builder()
                             .name(child.getFileName().toString())
                             .path(child.toString())
                             .build())
                     .toList();
-            return Response.<DirectoryListingDTO>builder()
+            return Response.<DirectoryListingVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
-                    .data(DirectoryListingDTO.builder()
+                    .data(DirectoryListingVO.builder()
                             .path(dir.toString())
                             .parent(WorkspaceRegistry.parentOf(dir.toString()))
                             .entries(entries)
@@ -220,7 +220,7 @@ public class AgentServiceController implements IAgentService {
                     .build();
         } catch (Exception e) {
             log.error("❌ 查询目录失败: {}", path, e);
-            return Response.<DirectoryListingDTO>builder()
+            return Response.<DirectoryListingVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage() == null ? ResponseCode.UN_ERROR.getInfo() : e.getMessage())
                     .build();

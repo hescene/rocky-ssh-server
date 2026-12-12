@@ -1,8 +1,9 @@
 package cn.syo.trigger.http.controller;
 
 import cn.syo.api.IClientConfigService;
-import cn.syo.api.dto.req.ClientAgentConfigUpdateReqDTO;
-import cn.syo.api.dto.resp.ClientAgentConfigRespDTO;
+import cn.syo.api.model.ClientAgentCapabilitiesDTO;
+import cn.syo.api.model.req.ClientAgentConfigUpdateReqDTO;
+import cn.syo.api.model.resp.ClientAgentConfigRespVO;
 import cn.syo.api.response.Response;
 import cn.syo.domain.agent.model.valobj.AiAgentConfigTableVO;
 import cn.syo.domain.agent.model.valobj.properties.AiAgentAutoConfigProperty;
@@ -10,6 +11,7 @@ import cn.syo.domain.agent.service.armory.ArmoryService;
 import cn.syo.domain.agent.service.armory.node.RunnerArmoryNode;
 import cn.syo.domain.client.model.dto.ClientAgentConfigDTO;
 import cn.syo.domain.client.model.dto.ClientAgentModelsDTO;
+import cn.syo.domain.client.model.entity.ClientAgentCapabilitiesEntity;
 import cn.syo.domain.client.model.entity.ClientAgentConfigEntity;
 import cn.syo.domain.client.service.config.IClientConfigManager;
 import cn.syo.domain.common.ApplicationContextVisitor;
@@ -20,10 +22,13 @@ import cn.syo.types.enums.ResponseCode;
 import cn.syo.types.exception.AppException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
-
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 import static cn.syo.types.exception.ExceptionCause.INVALID_VALUE_ERROR;
 
@@ -32,6 +37,14 @@ import static cn.syo.types.exception.ExceptionCause.INVALID_VALUE_ERROR;
 @RequestMapping("/ai-agent/api/v1/")
 @CrossOrigin(origins = "*")
 public class ClientConfigServiceController implements IClientConfigService {
+
+    private static final Set<String> LOCAL_TOOL_ALLOWLIST = Set.of(
+            "myToolCallbackProvider",
+            "fileToolCallbackProvider",
+            "terminalToolCallbackProvider",
+            "remoteTerminalToolCallbackProvider");
+
+    private static final Set<String> MCP_TRANSPORTS = Set.of("sse", "stream-http", "stdio");
 
     @Resource
     private IClientConfigManager clientConfigManager;
@@ -47,7 +60,7 @@ public class ClientConfigServiceController implements IClientConfigService {
 
     @Override
     @RequestMapping(value = "update_client_agent_config", method = RequestMethod.POST)
-    public Response<ClientAgentConfigRespDTO> updateClientAgentConfig(@RequestBody ClientAgentConfigUpdateReqDTO clientAgentConfigUpdateReqDTO) {
+    public Response<ClientAgentConfigRespVO> updateClientAgentConfig(@RequestBody ClientAgentConfigUpdateReqDTO clientAgentConfigUpdateReqDTO) {
         try {
             if (clientAgentConfigUpdateReqDTO == null) {
                 throw new AppException(INVALID_VALUE_ERROR);
@@ -76,7 +89,7 @@ public class ClientConfigServiceController implements IClientConfigService {
             ClientAgentModelsDTO clientAgentModelsDTO = clientConfigManager.updateClientAgentConfig(clientAgentConfigDTO);
 
             // 4. 返回客户端生效的模型和可用模型列表
-            ClientAgentConfigRespDTO resp = ClientAgentConfigRespDTO.builder()
+            ClientAgentConfigRespVO resp = ClientAgentConfigRespVO.builder()
                     .clientId(clientId)
                     .defaultModel(clientAgentModelsDTO.getDefaultModel())
                     .models(clientAgentModelsDTO.getModels())
@@ -91,23 +104,23 @@ public class ClientConfigServiceController implements IClientConfigService {
 
     @Override
     @RequestMapping(value = "get_client_agent_models", method = RequestMethod.GET)
-    public Response<ClientAgentConfigRespDTO> getClientAgentModels(@RequestParam String clientId) {
+    public Response<ClientAgentConfigRespVO> getClientAgentModels(@RequestParam String clientId) {
         ClientAgentModelsDTO clientAgentModels = clientConfigManager.getClientAgentModels(clientId);
 
         if (clientAgentModels != null) {
-            ClientAgentConfigRespDTO resp = ClientAgentConfigRespDTO.builder()
+            ClientAgentConfigRespVO resp = ClientAgentConfigRespVO.builder()
                     .clientId(clientId)
                     .defaultModel(clientAgentModels.getDefaultModel())
                     .models(clientAgentModels.getModels())
                     .build();
 
-            return Response.<ClientAgentConfigRespDTO>builder()
+            return Response.<ClientAgentConfigRespVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(resp)
                     .build();
         }
-        return Response.<ClientAgentConfigRespDTO>builder()
+        return Response.<ClientAgentConfigRespVO>builder()
                 .code(ResponseCode.SUCCESS.getCode())
                 .info(ResponseCode.SUCCESS.getInfo())
                 .data(null)
@@ -181,6 +194,209 @@ public class ClientConfigServiceController implements IClientConfigService {
                 .code(ResponseCode.SUCCESS.getCode())
                 .info(ResponseCode.SUCCESS.getInfo())
                 .data(true)
+                .build();
+    }
+
+    @Override
+    @RequestMapping(value = "update_client_agent_capabilities", method = RequestMethod.POST)
+    public Response<ClientAgentCapabilitiesDTO> updateClientAgentCapabilities(@RequestBody ClientAgentCapabilitiesDTO capabilities) {
+        try {
+            validateCapabilities(capabilities);
+            Long userId = AuthContext.userId();
+            if (!Objects.equals(userId, null)) {
+                capabilities.setClientId(CommonTools.join(capabilities.getClientId(), userId.toString()));
+            }
+            clientConfigManager.updateClientAgentCapabilities(capabilities.getClientId(), toCapabilitiesEntity(capabilities));
+            return Response.ok(capabilities);
+        } catch (AppException e) {
+            return Response.fail(e);
+        } catch (Exception e) {
+            log.error("❌ 更新客户端能力配置失败", e);
+            return Response.unknown();
+        }
+    }
+
+    @Override
+    @RequestMapping(value = "get_client_agent_capabilities", method = RequestMethod.GET)
+    public Response<ClientAgentCapabilitiesDTO> getClientAgentCapabilities(@RequestParam String clientId) {
+        try {
+            Long userId = AuthContext.userId();
+            String effectiveClientId = Objects.equals(userId, null)
+                    ? clientId
+                    : CommonTools.join(clientId, userId.toString());
+            ClientAgentCapabilitiesEntity entity = clientConfigManager.getClientAgentCapabilities(effectiveClientId);
+            return Response.ok(toCapabilitiesDTO(effectiveClientId, entity));
+        } catch (Exception e) {
+            log.error("❌ 查询客户端能力配置失败", e);
+            return Response.unknown();
+        }
+    }
+
+    private void validateCapabilities(ClientAgentCapabilitiesDTO capabilities) {
+        if (capabilities == null || !StringUtils.hasText(capabilities.getClientId())) {
+            throw new AppException(INVALID_VALUE_ERROR);
+        }
+        if (capabilities.getLocalTools() != null) {
+            for (String tool : capabilities.getLocalTools()) {
+                if (!LOCAL_TOOL_ALLOWLIST.contains(tool)) {
+                    throw new AppException(INVALID_VALUE_ERROR);
+                }
+            }
+        }
+        if (capabilities.getClientTools() != null) {
+            if (capabilities.getClientTools().size() > 50) {
+                throw new AppException(INVALID_VALUE_ERROR);
+            }
+            for (ClientAgentCapabilitiesDTO.ClientToolDTO tool : capabilities.getClientTools()) {
+                if (tool == null || !isSafeSkillName(tool.getName())) {
+                    throw new AppException(INVALID_VALUE_ERROR);
+                }
+            }
+        }
+        if (capabilities.getMcpServers() != null) {
+            if (capabilities.getMcpServers().size() > 20) {
+                throw new AppException(INVALID_VALUE_ERROR);
+            }
+            for (ClientAgentCapabilitiesDTO.McpServerDTO mcp : capabilities.getMcpServers()) {
+                if (mcp == null || !StringUtils.hasText(mcp.getName()) || !StringUtils.hasText(mcp.getTransport())) {
+                    throw new AppException(INVALID_VALUE_ERROR);
+                }
+                String transport = mcp.getTransport().trim().toLowerCase(Locale.ROOT);
+                if (!MCP_TRANSPORTS.contains(transport)) {
+                    throw new AppException(INVALID_VALUE_ERROR);
+                }
+                switch (transport) {
+                    case "sse" -> {
+                        requireHttpUrl(mcp.getBaseUri());
+                        if (!StringUtils.hasText(mcp.getSseEndpoint())) {
+                            throw new AppException(INVALID_VALUE_ERROR);
+                        }
+                    }
+                    case "stream-http" -> requireHttpUrl(mcp.getUri());
+                    case "stdio" -> {
+                        if (!StringUtils.hasText(mcp.getCommand())) {
+                            throw new AppException(INVALID_VALUE_ERROR);
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            }
+        }
+        if (capabilities.getSkills() != null) {
+            if (capabilities.getSkills().size() > 50) {
+                throw new AppException(INVALID_VALUE_ERROR);
+            }
+            for (ClientAgentCapabilitiesDTO.SkillDTO skill : capabilities.getSkills()) {
+                if (skill == null || !isSafeSkillName(skill.getName())) {
+                    throw new AppException(INVALID_VALUE_ERROR);
+                }
+            }
+        }
+    }
+
+    private void requireHttpUrl(String value) {
+        if (!StringUtils.hasText(value)
+                || !(value.startsWith("http://") || value.startsWith("https://"))) {
+            throw new AppException(INVALID_VALUE_ERROR);
+        }
+    }
+
+    private boolean isSafeSkillName(String name) {
+        return StringUtils.hasText(name)
+                && name.length() <= 64
+                && !name.contains("/")
+                && !name.contains("\\")
+                && !name.contains("..");
+    }
+
+    private ClientAgentCapabilitiesEntity toCapabilitiesEntity(ClientAgentCapabilitiesDTO dto) {
+        return ClientAgentCapabilitiesEntity.builder()
+                .localTools(dto.getLocalTools() == null ? List.of() : new ArrayList<>(dto.getLocalTools()))
+                .clientTools(dto.getClientTools() == null ? List.of() : dto.getClientTools().stream()
+                        .map(t -> ClientAgentCapabilitiesEntity.ClientTool.builder()
+                                .id(t.getId())
+                                .name(t.getName())
+                                .description(t.getDescription())
+                                .enabled(t.getEnabled())
+                                .source(t.getSource())
+                                .build())
+                        .toList())
+                .mcpServers(dto.getMcpServers() == null ? List.of() : dto.getMcpServers().stream()
+                        .map(m -> ClientAgentCapabilitiesEntity.McpServer.builder()
+                                .id(m.getId())
+                                .name(m.getName())
+                                .transport(m.getTransport())
+                                .enabled(m.getEnabled())
+                                .baseUri(m.getBaseUri())
+                                .sseEndpoint(m.getSseEndpoint())
+                                .uri(m.getUri())
+                                .httpEndpoint(m.getHttpEndpoint())
+                                .apiKey(m.getApiKey())
+                                .connectTimeout(m.getConnectTimeout())
+                                .requestTimeout(m.getRequestTimeout())
+                                .command(m.getCommand())
+                                .args(m.getArgs())
+                                .env(m.getEnv())
+                                .build())
+                        .toList())
+                .skills(dto.getSkills() == null ? List.of() : dto.getSkills().stream()
+                        .map(s -> ClientAgentCapabilitiesEntity.Skill.builder()
+                                .name(s.getName())
+                                .description(s.getDescription())
+                                .enabled(s.getEnabled())
+                                .build())
+                        .toList())
+                .build();
+    }
+
+    private ClientAgentCapabilitiesDTO toCapabilitiesDTO(String clientId, ClientAgentCapabilitiesEntity entity) {
+        if (entity == null) {
+            return ClientAgentCapabilitiesDTO.builder()
+                    .clientId(clientId)
+                    .localTools(List.of())
+                    .clientTools(List.of())
+                    .mcpServers(List.of())
+                    .skills(List.of())
+                    .build();
+        }
+        return ClientAgentCapabilitiesDTO.builder()
+                .clientId(clientId)
+                .localTools(entity.getLocalTools() == null ? List.of() : entity.getLocalTools())
+                .clientTools(entity.getClientTools() == null ? List.of() : entity.getClientTools().stream()
+                        .map(t -> ClientAgentCapabilitiesDTO.ClientToolDTO.builder()
+                                .id(t.getId())
+                                .name(t.getName())
+                                .description(t.getDescription())
+                                .enabled(t.getEnabled())
+                                .source(t.getSource())
+                                .build())
+                        .toList())
+                .mcpServers(entity.getMcpServers() == null ? List.of() : entity.getMcpServers().stream()
+                        .map(m -> ClientAgentCapabilitiesDTO.McpServerDTO.builder()
+                                .id(m.getId())
+                                .name(m.getName())
+                                .transport(m.getTransport())
+                                .enabled(m.getEnabled())
+                                .baseUri(m.getBaseUri())
+                                .sseEndpoint(m.getSseEndpoint())
+                                .uri(m.getUri())
+                                .httpEndpoint(m.getHttpEndpoint())
+                                .apiKey(m.getApiKey())
+                                .connectTimeout(m.getConnectTimeout())
+                                .requestTimeout(m.getRequestTimeout())
+                                .command(m.getCommand())
+                                .args(m.getArgs())
+                                .env(m.getEnv())
+                                .build())
+                        .toList())
+                .skills(entity.getSkills() == null ? List.of() : entity.getSkills().stream()
+                        .map(s -> ClientAgentCapabilitiesDTO.SkillDTO.builder()
+                                .name(s.getName())
+                                .description(s.getDescription())
+                                .enabled(s.getEnabled())
+                                .build())
+                        .toList())
                 .build();
     }
 }

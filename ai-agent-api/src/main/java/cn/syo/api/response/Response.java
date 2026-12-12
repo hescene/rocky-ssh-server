@@ -1,13 +1,11 @@
 package cn.syo.api.response;
 
-import cn.syo.api.dto.resp.AuthRefreshTokenRespDTO;
 import cn.syo.types.enums.ResponseCode;
 import cn.syo.types.exception.AppException;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
 import java.io.Serializable;
 
 @Data
@@ -34,6 +32,14 @@ public class Response<T> implements Serializable {
         return Response.<U>builder()
                 .code(e.getCode())
                 .info(e.getInfo())
+                .data(null)
+                .build();
+    }
+
+    static public <U> Response<U> fail(String code, String info) {
+        return Response.<U>builder()
+                .code(code)
+                .info(info)
                 .data(null)
                 .build();
     }

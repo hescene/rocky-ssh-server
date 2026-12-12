@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.syo.infrastructure.persistent.dao.IUserInfoDao">
+
+    <resultMap id="ResultMap" type="cn.syo.infrastructure.persistent.po.UserInfo">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="nickname" property="nickname"/>
+        <result column="avatar" property="avatar"/>
+        <result column="sex" property="sex"/>
+        <result column="birthday" property="birthday"/>
+        <result column="sign" property="sign"/>
+        <result column="phone" property="phone"/>
+        <result column="email" property="email"/>
+    </resultMap>
+
+    <insert id="createUserInfo" parameterType="cn.syo.infrastructure.persistent.po.UserInfo">
+        INSERT INTO user_info(user_id, nickname, avatar, sex, birthday, sign, phone, email)
+        VALUES(#{userId}, #{nickname}, #{avatar}, #{sex}, #{birthday}, #{sign}, #{phone}, #{email})
+    </insert>
+
+    <update id="updateUserInfo" parameterType="cn.syo.infrastructure.persistent.po.UserInfo">
+        UPDATE user_info
+        <set>
+            user_id = #{userId},
+            <if test="nickname != null and nickname != ''">
+                nickname = #{nickname},
+            </if>
+            <if test="avatar != null and avatar != ''">
+                avatar = #{avatar},
+            </if>
+            <if test="sex != null">
+                sex = #{sex},
+            </if>
+            <if test="birthday != null">
+                birthday = #{birthday},
+            </if>
+            <if test="sign != null">
+                sign = #{sign},
+            </if>
+            <if test="phone != null">
+                phone = #{phone},
+            </if>
+            <if test="email != null">
+                email = #{email},
+            </if>
+        </set>
+        WHERE user_id = #{userId}
+    </update>
+
+    <select id="queryUserInfoById" resultMap="ResultMap">
+        SELECT id, user_id, nickname, avatar, sex, birthday, sign, phone, email
+        FROM user_info
+        WHERE user_id = #{userId}
+    </select>
+</mapper>

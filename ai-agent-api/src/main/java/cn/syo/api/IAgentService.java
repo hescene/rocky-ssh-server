@@ -1,11 +1,11 @@
 package cn.syo.api;
 
-import cn.syo.api.dto.req.SshChatReqDTO;
-import cn.syo.api.dto.req.ClientSessionReqDTO;
-import cn.syo.api.dto.resp.AgentAppInfoDTO;
-import cn.syo.api.dto.resp.AgentInfoDTO;
-import cn.syo.api.dto.resp.DirectoryListingDTO;
-import cn.syo.api.dto.resp.SessionInfoRespDTO;
+import cn.syo.api.model.req.SshChatReqDTO;
+import cn.syo.api.model.req.ClientSessionReqDTO;
+import cn.syo.api.model.resp.AgentAppInfoVO;
+import cn.syo.api.model.resp.AgentInfoVO;
+import cn.syo.api.model.resp.DirectoryListingVO;
+import cn.syo.api.model.resp.SessionInfoRespVO;
 import cn.syo.api.response.Response;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,21 +24,21 @@ public interface IAgentService {
      * 查询所有AgentApp
      * @return AgentApp信息
      */
-    Response<List<AgentAppInfoDTO>> queryAllAgentAppInfo();
+    Response<List<AgentAppInfoVO>> queryAllAgentAppInfo();
 
     /**
      * 根据AppId查询Agent信息
      * @param agentAppId AgentAppId
      * @return 该App对应的Agent信息
      */
-    Response<List<AgentInfoDTO>> queryAppAgentInfo(String agentAppId) throws Exception;
+    Response<List<AgentInfoVO>> queryAppAgentInfo(String agentAppId) throws Exception;
 
     /**
      * 在app-agent-user空间查询用户所有Session
      * @param clientSessionReqDTO app-agent-user空间
      * @return Session信息
      */
-    Response<List<SessionInfoRespDTO>> queryClientSession(ClientSessionReqDTO clientSessionReqDTO);
+    Response<List<SessionInfoRespVO>> queryClientSession(ClientSessionReqDTO clientSessionReqDTO);
 
 
     Response<Boolean> removeClientSession(String appId, String agentId, String clientId, String sessionId);
@@ -48,7 +48,7 @@ public interface IAgentService {
      * @param path 绝对路径，为空时从用户主目录开始
      * @return 目录浏览结果
      */
-    Response<DirectoryListingDTO> queryDirectories(String path);
+    Response<DirectoryListingVO> queryDirectories(String path);
 
     /**
      * 流式聊天接口

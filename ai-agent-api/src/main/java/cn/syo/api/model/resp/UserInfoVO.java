@@ -1,0 +1,48 @@
+package cn.syo.api.model.resp;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.time.LocalDate;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class UserInfoVO {
+    /**
+     * 昵称
+     */
+    private String nickname;
+
+    /**
+     * 头像路径
+     */
+    private String avatar;
+
+    /**
+     * 性别：用户性别，0-女，1-男，2-保密
+     */
+    private Short sex;
+
+    /**
+     * 生日
+     */
+    private LocalDate birthday;
+
+    /**
+     * 个性签名
+     */
+    private String  sign;
+
+    /**
+     * 电话
+     */
+    private String  phone;
+
+    /**
+     * 邮箱
+     */
+    private String email;
+}

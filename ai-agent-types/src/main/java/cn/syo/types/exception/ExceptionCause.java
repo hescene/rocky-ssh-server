@@ -25,6 +25,10 @@ public enum ExceptionCause {
     PASSWORD_UNFAIR("302", "密码至少8位，需要包含数字、大写字母、小写字母、特殊符号中的两类"),
     USERNAME_EXIST_ERROR("303", "用户名已经存在"),
 
+
+
+    // 用户相关
+    USER_INFO_NOT_FOUND("400", "用户信息不存在")
     ;
 
 

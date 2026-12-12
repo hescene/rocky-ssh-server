@@ -1,6 +1,6 @@
 package cn.syo.api;
 
-import cn.syo.api.dto.resp.FileUploadRespDTO;
+import cn.syo.api.model.resp.FileUploadRespVO;
 import cn.syo.api.response.Response;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -18,5 +18,5 @@ public interface IFileService {
      * @param files 文件元信息
      * @return 文件存储结果
      */
-    Response<List<FileUploadRespDTO>> uploadFile(List<MultipartFile> files);
+    Response<List<FileUploadRespVO>> uploadFile(List<MultipartFile> files);
 }

@@ -1,4 +1,4 @@
-package cn.syo.api.dto.req;
+package cn.syo.api.model.req;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

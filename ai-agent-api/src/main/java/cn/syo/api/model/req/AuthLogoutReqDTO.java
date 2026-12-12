@@ -1,4 +1,4 @@
-package cn.syo.api.dto.req;
+package cn.syo.api.model.req;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -7,20 +7,16 @@ import lombok.NoArgsConstructor;
 
 /**
  * @author syo
- * @description 刷新Token请求
- * @date 2026-11-10 22:29
+ * @description 用户登出请求DTO
+ * @date 2026-11-10 23:05
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class AuthRefreshTokenReqDTO {
+public class AuthLogoutReqDTO {
     /**
      * 刷新Token
      */
     private String refreshToken;
-    /**
-     * 客户端ID
-     */
-    private String clientId;
 }

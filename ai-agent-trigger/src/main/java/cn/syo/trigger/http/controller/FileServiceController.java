@@ -1,7 +1,7 @@
 package cn.syo.trigger.http.controller;
 
 import cn.syo.api.IFileService;
-import cn.syo.api.dto.resp.FileUploadRespDTO;
+import cn.syo.api.model.resp.FileUploadRespVO;
 import cn.syo.api.response.Response;
 import cn.syo.domain.file.model.entity.UploadResultEntity;
 import cn.syo.domain.file.service.IFilesUploadService;
@@ -29,9 +29,9 @@ public class FileServiceController implements IFileService {
 
     @RequestMapping(value = "/upload_file", method = RequestMethod.POST, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Override
-    public Response<List<FileUploadRespDTO>> uploadFile(List<MultipartFile> files) {
+    public Response<List<FileUploadRespVO>> uploadFile(List<MultipartFile> files) {
         if (Collections.isEmpty(files)) {
-            return Response.<List<FileUploadRespDTO>>builder()
+            return Response.<List<FileUploadRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(java.util.Collections.emptyList())
@@ -50,7 +50,7 @@ public class FileServiceController implements IFileService {
             }
 
             List<UploadResultEntity> store = filesUploadService.store(files);
-            List<FileUploadRespDTO> fileList = store.stream().map(x -> FileUploadRespDTO.builder()
+            List<FileUploadRespVO> fileList = store.stream().map(x -> FileUploadRespVO.builder()
                         .fileUri(x.getFileUri())
                         .mimeType(x.getMimeType())
                         .key(x.getKey())
@@ -61,14 +61,14 @@ public class FileServiceController implements IFileService {
                         .build())
                     .toList();
 
-            return Response.<List<FileUploadRespDTO>>builder()
+            return Response.<List<FileUploadRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(fileList)
                     .build();
 
         } catch (Exception e) {
-            return Response.<List<FileUploadRespDTO>>builder()
+            return Response.<List<FileUploadRespVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .data(java.util.Collections.emptyList())

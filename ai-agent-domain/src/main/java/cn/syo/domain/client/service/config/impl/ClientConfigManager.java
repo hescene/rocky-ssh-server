@@ -4,6 +4,7 @@ import cn.syo.domain.agent.model.valobj.AiAgentConfigTableVO;
 import cn.syo.domain.agent.model.valobj.properties.AiAgentAutoConfigProperty;
 import cn.syo.domain.client.model.dto.ClientAgentConfigDTO;
 import cn.syo.domain.client.model.dto.ClientAgentModelsDTO;
+import cn.syo.domain.client.model.entity.ClientAgentCapabilitiesEntity;
 import cn.syo.domain.client.model.entity.ClientAgentConfigEntity;
 import cn.syo.domain.client.model.entity.ClientAgentModelConfigEntity;
 import cn.syo.domain.agent.repository.IClientAgentConfigRepository;
@@ -87,7 +88,8 @@ public class ClientConfigManager implements IClientConfigManager {
             }
         }
 
-        // 5. 存储(先更新缓存再存储到数据库)
+        // 5. 存储(先更新缓存再存储到数据库)，保留已有的能力配置
+        ClientAgentConfigEntity existing = clientAgentConfigRepository.getClientAgentConfig(clientId);
         clientAgentConfigRepository.updateClientAgentConfig(ClientAgentConfigEntity.builder()
                 .clientId(clientId)
                 .provider(providerType)
@@ -97,18 +99,56 @@ public class ClientConfigManager implements IClientConfigManager {
                 .embeddingsPath(embeddingsPath)
                 .defaultModel(clientAgentModelsDTO.getDefaultModel())
                 .models(String.join(",", clientAgentModelsDTO.getModels()))
+                .capabilities(existing == null ? null : existing.getCapabilities())
                 .build());
 
         // 6. 删除对应的动态Bean
-        AiAgentConfigTableVO aiAgentConfigTableVO = aiAgentAutoConfigProperty.getTables().get("RockySSHAgent");
-        String appId = aiAgentConfigTableVO.getAgentApp().getId();
-        String agentId = aiAgentConfigTableVO.getAgentModule().getAgents().get(0).getAgentId();
-        for (var model: clientAgentModelsDTO.getModels()) {
-            String targetBeanName = "DYN-" + appId + "-" + clientId + "-" + agentId + "-" + model;
-            applicationContextVisitor.remove(targetBeanName);
-        }
+        removeDynamicRunners(clientId, clientAgentModelsDTO.getModels());
 
         return clientAgentModelsDTO;
+    }
+
+    @Override
+    public ClientAgentCapabilitiesEntity updateClientAgentCapabilities(String clientId,
+                                                                       ClientAgentCapabilitiesEntity capabilities) {
+        ClientAgentConfigEntity entity = clientAgentConfigRepository.getClientAgentConfig(clientId);
+        if (entity == null) {
+            entity = ClientAgentConfigEntity.builder().clientId(clientId).build();
+        }
+        entity.setCapabilities(capabilities);
+        clientAgentConfigRepository.updateClientAgentConfig(entity);
+
+        if (entity.getModels() != null && !entity.getModels().isBlank()) {
+            removeDynamicRunners(clientId, Arrays.stream(entity.getModels().split(",")).toList());
+        }
+        return capabilities;
+    }
+
+    @Override
+    public ClientAgentCapabilitiesEntity getClientAgentCapabilities(String clientId) {
+        ClientAgentConfigEntity entity = clientAgentConfigRepository.getClientAgentConfig(clientId);
+        return entity == null ? null : entity.getCapabilities();
+    }
+
+    private void removeDynamicRunners(String clientId, List<String> models) {
+        if (models == null || models.isEmpty()) {
+            return;
+        }
+        AiAgentConfigTableVO aiAgentConfigTableVO = aiAgentAutoConfigProperty.getTables().get("RockySSHAgent");
+        if (aiAgentConfigTableVO == null || aiAgentConfigTableVO.getAgentApp() == null
+                || aiAgentConfigTableVO.getAgentModule() == null
+                || aiAgentConfigTableVO.getAgentModule().getAgents() == null
+                || aiAgentConfigTableVO.getAgentModule().getAgents().isEmpty()) {
+            return;
+        }
+        String appId = aiAgentConfigTableVO.getAgentApp().getId();
+        String agentId = aiAgentConfigTableVO.getAgentModule().getAgents().get(0).getAgentId();
+        for (String model : models) {
+            if (model == null || model.isBlank()) {
+                continue;
+            }
+            applicationContextVisitor.remove("DYN-" + appId + "-" + clientId + "-" + agentId + "-" + model);
+        }
     }
 
     @Override

@@ -1,6 +1,8 @@
 package cn.syo.domain.user.repository;
 
 import cn.syo.domain.user.model.entity.UserEntity;
+import cn.syo.domain.user.model.entity.UserInfoEntity;
+
 import java.time.LocalDateTime;
 
 /**
@@ -58,4 +60,24 @@ public interface IUserRepository {
      * @param user 用户信息
      */
     void insert(UserEntity user);
+
+    /**
+     * 创建用户信息
+     * @param user 用户信息
+     */
+    void createUserInfo(UserInfoEntity user);
+
+    /**
+     * 查询用户信息
+     * @param userId 用户ID
+     * @return 用户信息
+     */
+    UserInfoEntity queryUserInfo(Long userId);
+
+    /**
+     * 更新用户信息
+     * @param userInfoEntity 用户信息
+     * @return 结果
+     */
+    boolean updateUserInfo(UserInfoEntity userInfoEntity);
 }

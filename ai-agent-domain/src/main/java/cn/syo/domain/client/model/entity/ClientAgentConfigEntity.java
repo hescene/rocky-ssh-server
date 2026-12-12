@@ -47,4 +47,8 @@ public class ClientAgentConfigEntity {
      * embedding访问端点
      */
     private String embeddingsPath;
+    /**
+     * 客户端能力配置：本地工具、MCP、Skill
+     */
+    private ClientAgentCapabilitiesEntity capabilities;
 }

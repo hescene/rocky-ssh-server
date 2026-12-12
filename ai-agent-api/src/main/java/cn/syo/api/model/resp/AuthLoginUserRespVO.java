@@ -1,4 +1,4 @@
-package cn.syo.api.dto.resp;
+package cn.syo.api.model.resp;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -7,14 +7,14 @@ import lombok.NoArgsConstructor;
 
 /**
  * @author syo
- * @description 用户注册响应DTO
- * @date 2026-11-10 23:19
+ * @description 用户登录认证响应DTO
+ * @date 2026-11-10 22:23
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class AuthRegisterUserRespDTO {
+public class AuthLoginUserRespVO {
     /**
      * 访问Token
      */
