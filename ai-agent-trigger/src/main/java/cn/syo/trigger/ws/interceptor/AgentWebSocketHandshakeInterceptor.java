@@ -1,7 +1,6 @@
 package cn.syo.trigger.ws.interceptor;
 
 import cn.syo.domain.agent.model.valobj.properties.WebSocketProperties;
-import com.google.adk.web.websocket.WebSocketConfig;
 import io.netty.util.internal.StringUtil;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;

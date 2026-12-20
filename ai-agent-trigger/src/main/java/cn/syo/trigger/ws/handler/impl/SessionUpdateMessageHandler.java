@@ -3,7 +3,7 @@ package cn.syo.trigger.ws.handler.impl;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.ctos.SessionUpdateMessage;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

@@ -5,8 +5,8 @@ import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.ctos.HelloMessage;
 import cn.syo.types.ws.stoc.WelcomeMessage;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -31,7 +31,7 @@ public class HelloMessageHandler implements IWsMessageHandler {
         HelloMessage helloMessage = null;
         try {
             helloMessage = objectMapper.readValue(payload, HelloMessage.class);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("❌ Hello Message 处理失败：{}", "JSON序列化失败");
             return ;
         }

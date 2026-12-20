@@ -3,8 +3,8 @@ package cn.syo.trigger.ws.handler.impl;
 import cn.syo.domain.agent.service.tool.PendingToolCallRegistry;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.types.ws.ctos.ToolResultMessage;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -29,7 +29,7 @@ public class ToolResultMessageHandler implements IWsMessageHandler {
         ToolResultMessage message;
         try {
             message = objectMapper.readValue(payload, ToolResultMessage.class);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("❌ ToolResult 解析失败: {}", e.getMessage());
             return;
         }

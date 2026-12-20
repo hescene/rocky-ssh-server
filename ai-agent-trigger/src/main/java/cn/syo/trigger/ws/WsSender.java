@@ -1,8 +1,8 @@
 package cn.syo.trigger.ws;
 
 import cn.syo.types.ws.WsMessage;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -25,7 +25,7 @@ public class WsSender {
         }
 
         try {
-            ObjectNode node =  objectMapper.valueToTree(message);
+            ObjectNode node = (ObjectNode) objectMapper.valueToTree(message);
             node.put("v", WsMessage.VERSION);
             node.put("type", message.type());
             node.put("id", UUID.randomUUID().toString());

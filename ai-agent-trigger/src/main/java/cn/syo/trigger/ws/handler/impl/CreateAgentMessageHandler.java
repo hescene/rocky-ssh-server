@@ -6,8 +6,8 @@ import cn.syo.domain.agent.service.armory.ArmoryService;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.types.ws.ctos.CreateAgentMessage;
 import cn.syo.types.ws.ctos.HelloMessage;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -44,7 +44,7 @@ public class CreateAgentMessageHandler implements IWsMessageHandler {
             AiAgentConfigTableVO aiAgentConfigTableVO = aiAgentAutoConfigProperty.getTables().get("RockySSHAgent");
             // threadPoolExecutor.execute(() -> armoryService.acceptArmoryClientAgents(aiAgentConfigTableVO, createAgentMessage.clientId(), createAgentMessage.model()));
 
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("❌ Hello Message 处理失败：{}", "JSON序列化失败");
         }
     }

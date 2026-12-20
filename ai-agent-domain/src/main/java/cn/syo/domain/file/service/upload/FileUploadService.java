@@ -41,13 +41,13 @@ public class FileUploadService implements IFilesUploadService {
         "application/pdf"
     );
 
-    @javax.annotation.Resource
+    @jakarta.annotation.Resource
     private UploadProperties uploadProperties;
 
-    @javax.annotation.Resource
+    @jakarta.annotation.Resource
     private MimeTypeDetector mimeTypeDetector;
 
-    @javax.annotation.Resource
+    @jakarta.annotation.Resource
     private PdfTextExtractor pdfTextExtractor;
 
     @Override

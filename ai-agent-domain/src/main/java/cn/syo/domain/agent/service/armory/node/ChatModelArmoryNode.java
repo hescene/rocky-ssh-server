@@ -1,6 +1,6 @@
 package cn.syo.domain.agent.service.armory.node;
 
-import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
+import cn.syo.domain.agent.service.armory.tree.StrategyHandler;
 import cn.syo.domain.agent.model.entity.ArmoryCommandEntity;
 import cn.syo.domain.agent.model.valobj.AiAgentConfigTableVO;
 import cn.syo.domain.agent.model.valobj.AiAgentRegisterVO;
@@ -12,16 +12,14 @@ import cn.syo.domain.agent.service.armory.matter.skill.ISkillCreateService;
 import cn.syo.types.common.Constants;
 import io.jsonwebtoken.lang.Collections;
 import io.netty.util.internal.StringUtil;
+import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
-
-import javax.annotation.Resource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -50,7 +48,7 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
 
         log.info("🛠 ChatModelArmoryNode 节点开始装配...");
 
-        // 1. 框架类型等必要参敄1�7
+        // 1. 框架类型等必要参数
         String frameType = requestParameter.getAiAgentConfigTableVO().getAgentApp().getFrameType();
         List<AiAgentConfigTableVO.AgentModule.ChatModel> models = requestParameter.getAiAgentConfigTableVO().getAgentModule().getModels();
         AiAgentConfigTableVO.AgentModule.ToolMcp toolMcp = requestParameter.getAiAgentConfigTableVO().getAgentModule().getToolMcp();
@@ -70,53 +68,54 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
         }
 
         // 2. 处理SpringAi框架装配
-        if (Objects.equals(frameType, Constants.FrameType.SPRING_AI )) {
+        if (Objects.equals(frameType, Constants.FrameType.SPRING_AI)) {
 
+            // 2.1 可能配置多个ChatModel，model_id -> ChatModel
             HashMap<String, OpenAiChatModel> openAiChatModels = new HashMap<>();
-            OpenAiApi openAiApi = (OpenAiApi) dynamicContext.getVal(DynamicContext.CONTEXT_KEY_OPEN_AI_API);
 
-            // 装配多个model的配置
+            // 2.2 获取访问端点和api-key
+            AiApiArmoryNode.OpenAiEndpointConfig endpointConfig =
+                    dynamicContext.getVal(DynamicContext.CONTEXT_KEY_OPEN_AI_API);
+            String baseUrl = endpointConfig.baseUrl();
+            String apiKey = endpointConfig.apiKey();
+
+            // 3. 装配多个model的配置
             for (var model : models) {
-                // 棄1�7查必备参敄1�7 TODO 后续可以改为查询供应商默认模垄1�7
+                // 3.1 检查必备参数 TODO 后续可以改为查询供应商默认模型
                 if (StringUtil.isNullOrEmpty(model.getModelName())) {
-                    log.info("❄1�7 {} 的ChatModel装配错误，原因：{}", model.getModelId(), "模型名称错误");
+                    log.info("❌ {} 的ChatModel装配错误，原因：{}", model.getModelId(), "模型名称错误");
                     continue;
                 }
 
-                // 模型配置
-                OpenAiChatOptions openAiChatOptions = new OpenAiChatOptions();
-                openAiChatOptions.setModel(model.getModelName());
-
+                // 3.2 Spring AI 2.0 OpenAiChatOptions 采用不可变 Builder 模式因此先把工具装配好
                 ArrayList<ToolCallback> toolCallbacks = new ArrayList<>();
-                openAiChatOptions.setToolCallbacks(toolCallbacks);
+                armoryOpenAiChatOptionsTool(toolMcp, toolCallbacks);
+                armoryOpenAiChatOptionsSkill(skills, toolCallbacks);
 
-                // 装配工具
-                armoryOpenAiChatOptionsTool(toolMcp, openAiChatOptions);
+                OpenAiChatOptions.Builder optionsBuilder = OpenAiChatOptions.builder()
+                        .baseUrl(baseUrl)
+                        .apiKey(apiKey)
+                        .model(model.getModelName())
+                        .toolCallbacks(toolCallbacks);
 
-                // 装配Skill
-                armoryOpenAiChatOptionsSkill(skills, openAiChatOptions);
-
-                // 装配配置
+                // 3.3 装配模型采样参数
                 AiAgentConfigTableVO.AgentModule.ChatModel.ChatModelConfig modelConfig = model.getModelConfig();
-                armoryOpenAiChatOptionsConfig(modelConfig, openAiChatOptions);
+                armoryOpenAiChatOptionsConfig(modelConfig, optionsBuilder);
 
-                // 构建模型
+                // 4. 构建模型
                 OpenAiChatModel openAiChatModel = OpenAiChatModel.builder()
-                        .openAiApi(openAiApi)
-                        .defaultOptions(openAiChatOptions)
+                        .options(optionsBuilder.build())
                         .build();
 
-                // 放入map
+                // 5. 放入map
                 openAiChatModels.put(model.getModelId(), openAiChatModel);
                 log.info("✅ {} 的ChatModel装配成功...", model.getModelId());
             }
 
             // 放入上下文
             dynamicContext.setVal(DynamicContext.CONTEXT_KEY_CHAT_MODELS, openAiChatModels);
-        }
-
-        if (Objects.equals(frameType, Constants.FrameType.LANG_CHAIN )) {
-            // TODO
+        } else {
+            throw new Exception("❌ 目前暂不支持其他框架!");
         }
 
         log.info("✅ ChatModel装配成功...");
@@ -128,17 +127,18 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
         return agentArmoryNode;
     }
 
-    private void armoryOpenAiChatOptionsSkill(List<AiAgentConfigTableVO.AgentModule.Skill> skills, OpenAiChatOptions openAiChatOptions) {
+    private void armoryOpenAiChatOptionsSkill(List<AiAgentConfigTableVO.AgentModule.Skill> skills, List<ToolCallback> toolCallbacks) {
         if (Collections.isEmpty(skills)) {
-            return ;
+            return;
         }
 
-        List<ToolCallback> toolCallbacks = skillCreateService.buildToolCallbacks(skills);
-        openAiChatOptions.getToolCallbacks().addAll(toolCallbacks);
+        List<ToolCallback> skillCallbacks = skillCreateService.buildToolCallbacks(skills);
+        toolCallbacks.addAll(skillCallbacks);
     }
 
+    @SuppressWarnings("all")
     private void armoryOpenAiChatOptionsTool(AiAgentConfigTableVO.AgentModule.ToolMcp toolMcp,
-                                             OpenAiChatOptions openAiChatOptions) {
+                                             List<ToolCallback> targetCallbacks) {
         @Data
         @AllArgsConstructor
         class McpRegister {
@@ -147,8 +147,8 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
         }
 
         if (toolMcp == null) {
-            log.warn("⚠️ tool mcp 服务未配罄1�7!");
-            return ;
+            log.warn("⚠️ tool mcp 服务未配置!");
+            return;
         }
 
         McpRegister[] registers = new McpRegister[]{
@@ -162,23 +162,26 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
             if (!Collections.isEmpty(register.getList())) {
                 IToolMcpCreateService toolMcpService = defaultToolMcpCreateServiceFactory.getToolMcpService(register.getType());
                 List<ToolCallback> toolCallbacks = toolMcpService.buildToolCallbacks(toolMcp);
-                openAiChatOptions.getToolCallbacks().addAll(toolCallbacks);
+                targetCallbacks.addAll(toolCallbacks);
             }
         }
     }
 
     private void armoryOpenAiChatOptionsConfig(AiAgentConfigTableVO.AgentModule.ChatModel.ChatModelConfig modelConfig,
-                                               OpenAiChatOptions openAiChatOptions) {
-        if (!Objects.equals(null, modelConfig.getTemperature())) {
-            openAiChatOptions.setTemperature(modelConfig.getTemperature());
+                                               OpenAiChatOptions.Builder optionsBuilder) {
+        if (modelConfig == null) {
+            return;
+        }
+        if (modelConfig.getTemperature() != null) {
+            optionsBuilder.temperature(modelConfig.getTemperature());
         }
 
-        if (!Objects.equals(null, modelConfig.getTopP())) {
-            openAiChatOptions.setTopP(modelConfig.getTopP());
+        if (modelConfig.getTopP() != null) {
+            optionsBuilder.topP(modelConfig.getTopP());
         }
 
-        if (!Objects.equals(null, modelConfig.getMaxTokens())) {
-            openAiChatOptions.setMaxTokens(modelConfig.getMaxTokens());
+        if (modelConfig.getMaxTokens() != null) {
+            optionsBuilder.maxTokens(modelConfig.getMaxTokens());
         }
     }
 }

@@ -6,7 +6,6 @@ import org.springaicommunity.agent.tools.SkillsTool;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.core.io.ClassPathResource;
 import java.util.List;
@@ -14,13 +13,6 @@ import java.util.List;
 @Slf4j
 public class TestSpringAiSkill {
     public static void main(String[] args) {
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl("https://api.deepseek.com")
-                .apiKey(System.getenv("DEEPSEEK_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
         // https://github.com/spring-ai-community/spring-ai-agent-utils
         //        ToolCallback toolCallback01 = SkillsTool.builder()
         //                .addSkillsDirectory("/Users/example/Code/Java/ai-agent/docs/dev-ops/skills")
@@ -31,8 +23,9 @@ public class TestSpringAiSkill {
                 .build();
 
         ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
+                .options(OpenAiChatOptions.builder()
+                        .baseUrl("https://api.deepseek.com/v1")
+                        .apiKey(System.getenv("DEEPSEEK_API_KEY"))
                         .model("deepseek-flash")
                         .toolCallbacks(List.of(toolCallback02))
                         .build())

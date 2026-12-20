@@ -6,8 +6,8 @@ import cn.syo.domain.agent.service.armory.ArmoryService;
 import cn.syo.domain.common.ApplicationContextVisitor;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.types.ws.ctos.UpdateAgentMessage;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -54,7 +54,7 @@ public class UpdateAgentMessageHandler implements IWsMessageHandler {
             // threadPoolExecutor.execute(() -> armoryService
                     // .acceptArmoryClientAgents(aiAgentConfigTableVO, clientId, model));
 
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("❌ Hello Message 处理失败：{}", "JSON序列化失败");
         }
     }

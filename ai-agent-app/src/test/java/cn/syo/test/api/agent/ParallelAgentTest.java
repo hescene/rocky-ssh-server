@@ -8,7 +8,6 @@ import com.google.adk.models.springai.SpringAI;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 
 /**
  * @author syo
@@ -21,16 +20,10 @@ public class ParallelAgentTest {
     private static final String USER_ID = "research_user_01";
 
     public static void main(String[] args) {
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl(CommonTools.requireEnv("DEEPSEEK_BASE_URL"))
-                .apiKey(CommonTools.requireEnv("DEEPSEEK_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
         ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
+                .options(OpenAiChatOptions.builder()
+                        .baseUrl(CommonTools.requireEnv("DEEPSEEK_BASE_URL"))
+                        .apiKey(CommonTools.requireEnv("DEEPSEEK_API_KEY"))
                         .model("deepseek-flash")
                         .build())
                 .build();

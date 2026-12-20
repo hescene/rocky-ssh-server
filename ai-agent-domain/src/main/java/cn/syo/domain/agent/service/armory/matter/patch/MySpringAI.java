@@ -22,7 +22,6 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.StreamingChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.model.ModelOptionsUtils;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import reactor.core.publisher.Flux;
@@ -293,28 +292,35 @@ public class MySpringAI extends BaseLlm {
     }
 
     /**
-     * 保留 ADK 生成的运行时 options，并把当前会话的工作目录放进 ToolContext
+     * 保留 ADK 生成的运行时 options，并把当前会话的工作目录与终端目标放进 ToolContext（Spring AI 2.0 不可变 mutate 模式）
      */
     private Prompt toPrompt(LlmRequest llmRequest) {
         Prompt prompt = messageConverter.toLlmPrompt(llmRequest);
         ChatOptions sourceOptions = prompt.getOptions();
 
-        OpenAiChatOptions runtimeOptions;
-        if (sourceOptions instanceof ToolCallingChatOptions toolCallingChatOptions) {
-            runtimeOptions = ModelOptionsUtils.copyToTarget(toolCallingChatOptions,
-                    ToolCallingChatOptions.class, OpenAiChatOptions.class);
+        OpenAiChatOptions.Builder optionsBuilder;
+        Map<String, Object> toolContext = new HashMap<>();
+        if (sourceOptions instanceof OpenAiChatOptions openAiOptions) {
+            optionsBuilder = openAiOptions.mutate();
+            if (openAiOptions.getToolContext() != null) {
+                toolContext.putAll(openAiOptions.getToolContext());
+            }
+        } else if (sourceOptions instanceof ToolCallingChatOptions toolCallingChatOptions) {
+            optionsBuilder = OpenAiChatOptions.builder();
+            optionsBuilder.combineWith(toolCallingChatOptions.mutate());
             if (toolCallingChatOptions.getToolCallbacks() != null) {
-                runtimeOptions.setToolCallbacks(new ArrayList<>(toolCallingChatOptions.getToolCallbacks()));
+                optionsBuilder.toolCallbacks(new ArrayList<>(toolCallingChatOptions.getToolCallbacks()));
+            }
+            if (toolCallingChatOptions.getToolContext() != null) {
+                toolContext.putAll(toolCallingChatOptions.getToolContext());
             }
         } else if (sourceOptions != null) {
-            runtimeOptions = ModelOptionsUtils.copyToTarget(sourceOptions, ChatOptions.class, OpenAiChatOptions.class);
+            optionsBuilder = OpenAiChatOptions.builder();
+            optionsBuilder.combineWith(sourceOptions.mutate());
         } else {
-            runtimeOptions = new OpenAiChatOptions();
+            optionsBuilder = OpenAiChatOptions.builder();
         }
 
-        Map<String, Object> toolContext = runtimeOptions.getToolContext() == null
-                ? new HashMap<>()
-                : new HashMap<>(runtimeOptions.getToolContext());
         toolContext.put(WorkspaceRegistry.TOOL_CONTEXT_KEY, workspaceOf(llmRequest));
         // 客户端 id / ADK 会话 id 透传给工具，WebSocket 工具调用靠它找到目标客户端
         String clientId = labelOf(llmRequest, ToolContextKeys.LABEL_CLIENT_ID);
@@ -332,9 +338,8 @@ public class MySpringAI extends BaseLlm {
             // 本轮未选择终端时，不能继承模型默认配置中的目标。
             toolContext.remove(ToolContextKeys.SESSION_KEY);
         }
-        runtimeOptions.setToolContext(toolContext);
 
-        return new Prompt(prompt.getInstructions(), runtimeOptions);
+        return new Prompt(prompt.getInstructions(), optionsBuilder.toolContext(toolContext).build());
     }
 
     private String workspaceOf(LlmRequest llmRequest) {
