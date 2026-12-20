@@ -20,7 +20,11 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.source>17</maven.compiler.source>
     <maven.compiler.target>17</maven.compiler.target>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+    <!--升级SpringAI和SpringADK-->
+    <spring-ai.version>2.0.4</spring-ai.version>
+    <google-adk.version>2.0.1</google-adk.version>
+    <spring-ai-agent-utils.version>0.13.0</spring-ai-agent-utils.version>
   </properties>
   <developers>
     <developer>
@@ -36,17 +40,21 @@
       <url>https://www.apache.org/licenses/LICENSE-2.0</url>
     </license>
   </licenses>
+
+  <!--升级SpringBoot4-->
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.4.3</version>
+    <version>4.1.4</version>
   </parent>
   <dependencyManagement>
     <dependencies>
+
+      <!--升级MyBatis4-->
       <dependency>
         <groupId>org.mybatis.spring.boot</groupId>
         <artifactId>mybatis-spring-boot-starter</artifactId>
-        <version>3.0.4</version>
+        <version>4.0.1</version>
       </dependency>
       <!-- # 多数据源路由配置
                  # mysql 5.x driver-class-name: com.mysql.jdbc.Driver    mysql-connector-java 5.1.34
@@ -106,22 +114,17 @@
       <dependency>
         <groupId>com.google.adk</groupId>
         <artifactId>google-adk</artifactId>
-        <version>0.4.0</version>
+        <version>${google-adk.version}</version>
       </dependency>
       <dependency>
         <groupId>com.google.adk</groupId>
         <artifactId>google-adk-dev</artifactId>
-        <version>0.4.0</version>
+        <version>${google-adk.version}</version>
       </dependency>
       <dependency>
         <groupId>com.google.adk</groupId>
         <artifactId>google-adk-spring-ai</artifactId>
-        <version>0.4.0</version>
-      </dependency>
-      <dependency>
-        <groupId>com.google.adk.samples</groupId>
-        <artifactId>google-adk-sample-helloworld</artifactId>
-        <version>0.4.0</version>
+        <version>${google-adk.version}</version>
       </dependency>
       <dependency>
         <groupId>com.google.adk</groupId>
@@ -150,26 +153,22 @@
       <dependency>
         <groupId>org.springframework.ai</groupId>
         <artifactId>spring-ai-bom</artifactId>
-        <version>1.1.0-M3</version>
+        <version>${spring-ai.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
       <!-- https://github.com/spring-ai-community/spring-ai-agent-utils -->
       <dependency>
         <groupId>org.springaicommunity</groupId>
-        <artifactId>spring-ai-agent-utils</artifactId>
-        <version>0.4.2</version>
-      </dependency>
-      <!-- 设计模式框架 -->
-      <dependency>
-        <groupId>cn.bugstack.wrench</groupId>
-        <artifactId>xfg-wrench-starter-design-framework</artifactId>
-        <version>3.0.0</version>
+        <artifactId>spring-ai-agent-utils-bom</artifactId>
+        <version>${spring-ai-agent-utils.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
       <dependency>
         <groupId>org.redisson</groupId>
         <artifactId>redisson-spring-boot-starter</artifactId>
-        <version>3.23.4</version>
+        <version>4.9.0</version>
       </dependency>
       <!-- 工程模块 -->
       <dependency>
@@ -213,19 +212,19 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.0</version>
         <configuration>
           <source>${java.version}</source>
           <target>${java.version}</target>
           <encoding>${project.build.sourceEncoding}</encoding>
           <!-- Spring MVC 需要参数名解析 @RequestParam/@PathVariable -->
-          <compilerArgument>-parameters</compilerArgument>
+          <compilerArgs>
+            <arg>-parameters</arg>
+          </compilerArgs>
         </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-resources-plugin</artifactId>
-        <version>2.5</version>
         <configuration>
           <encoding>UTF-8</encoding>
         </configuration>
@@ -263,6 +262,8 @@
       </properties>
     </profile>
   </profiles>
+
+  <!--子模块-->
   <modules>
     <module>ai-agent-api</module>
     <module>ai-agent-app</module>

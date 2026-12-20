@@ -6,7 +6,7 @@ import cn.syo.trigger.ws.registry.ClientRegistry;
 import cn.syo.types.ws.Envelope;
 import cn.syo.types.ws.WsMessage;
 import cn.syo.types.ws.stoc.ServerErrorMessage;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

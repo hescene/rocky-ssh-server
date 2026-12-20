@@ -18,7 +18,6 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 
 import java.time.Duration;
 
@@ -38,20 +37,13 @@ public class SequenceAgent {
 
     @SuppressWarnings("all")
     public static void main(String[] args) {
-        // 1. 创建LLM API
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl("https://api.deepseek.com")
-                .apiKey(requireEnv("DEEPSEEK_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
-        // 2. 创建LLM Client
+        // 1. 创建LLM Client（Spring AI 2.0 直接通过 OpenAiChatOptions 配置 baseUrl / apiKey）
         ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
+                .options(OpenAiChatOptions.builder()
+                        .baseUrl("https://api.deepseek.com/v1")
+                        .apiKey(requireEnv("DEEPSEEK_API_KEY"))
                         .model("deepseek-flash")
-                        .toolCallbacks(new SyncMcpToolCallbackProvider(mcpClient()).getToolCallbacks())
+                        .toolCallbacks(SyncMcpToolCallbackProvider.builder().mcpClients(mcpClient()).build().getToolCallbacks())
                         .build())
                 .build();
 

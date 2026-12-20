@@ -4,8 +4,8 @@ import cn.syo.domain.agent.service.IChatService;
 import cn.syo.domain.common.ApplicationContextVisitor;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.types.ws.ctos.UserMessage;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.google.adk.runner.Runner;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -50,7 +50,7 @@ public class UserMessageHandler implements IWsMessageHandler {
             });
 
 
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("❌ Hello Message 处理失败：{}", "JSON序列化失败");
             return ;
         }

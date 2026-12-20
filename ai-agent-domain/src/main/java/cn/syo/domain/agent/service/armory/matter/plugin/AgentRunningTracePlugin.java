@@ -45,9 +45,9 @@ public class AgentRunningTracePlugin extends BasePlugin {
     }
 
     @Override
-    public Maybe<LlmResponse> beforeModelCallback(CallbackContext callbackContext, LlmRequest llmRequest) {
-        Optional<String> model = llmRequest.model();
+    public Maybe<LlmResponse> beforeModelCallback(CallbackContext callbackContext, LlmRequest.Builder llmRequestBuilder) {
+        Optional<String> model = llmRequestBuilder.build().model();
         log.info("AI 模型:{}", model.orElse(""));
-        return super.beforeModelCallback(callbackContext, llmRequest);
+        return super.beforeModelCallback(callbackContext, llmRequestBuilder);
     }
 }

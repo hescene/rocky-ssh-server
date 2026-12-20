@@ -3,7 +3,7 @@ package cn.syo.trigger.http.filter;
 import cn.syo.api.response.Response;
 import cn.syo.domain.user.context.AuthContext;
 import cn.syo.domain.user.service.auth.impl.JwtTokenService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
