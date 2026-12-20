@@ -300,6 +300,7 @@ public class AgentServiceController implements IAgentService {
             if (isStreamChat) {
                 SshChatCommandEntity chatCommandEntity = getSsChatCommandEntity(
                         files, appId, agentId, clientId, modelId, sessionId, workDir, texts);
+                chatCommandEntity.setSessionKey(sshChatReqDTO.getSessionKey());
 
                 StreamChatResultEntity streamChatResultEntity;
                 // 如果新建对话

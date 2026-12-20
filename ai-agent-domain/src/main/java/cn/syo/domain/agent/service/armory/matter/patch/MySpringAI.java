@@ -325,6 +325,13 @@ public class MySpringAI extends BaseLlm {
         if (sessionId != null) {
             toolContext.put(ToolContextKeys.SESSION_ID, sessionId);
         }
+        String sessionKey = labelOf(llmRequest, ToolContextKeys.LABEL_SESSION_KEY);
+        if (sessionKey != null) {
+            toolContext.put(ToolContextKeys.SESSION_KEY, sessionKey);
+        } else {
+            // 本轮未选择终端时，不能继承模型默认配置中的目标。
+            toolContext.remove(ToolContextKeys.SESSION_KEY);
+        }
         runtimeOptions.setToolContext(toolContext);
 
         return new Prompt(prompt.getInstructions(), runtimeOptions);

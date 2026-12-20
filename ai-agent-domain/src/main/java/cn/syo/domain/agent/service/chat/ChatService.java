@@ -11,6 +11,7 @@ import cn.syo.domain.agent.repository.IClientSessionsRepository;
 import cn.syo.domain.agent.service.IChatService;
 import cn.syo.domain.agent.service.armory.factory.DefaultArmoryFactory;
 import cn.syo.domain.agent.service.workspace.WorkspaceRegistry;
+import cn.syo.domain.agent.service.tool.ToolContextKeys;
 import com.google.adk.agents.RunConfig;
 import com.google.adk.events.Event;
 import com.google.adk.runner.Runner;
@@ -334,8 +335,11 @@ public class ChatService implements IChatService {
         RunConfig runConfig = RunConfig.builder()
                 .setStreamingMode(RunConfig.StreamingMode.SSE)
                 .build();
-        Flowable<Event> events = withTurnTracking(runner, chatCommandEntity.getSessionId(), () ->
-                runner.runAsync(chatCommandEntity.getClientId(), chatCommandEntity.getSessionId(), content, runConfig));
+        // ADK 把 stateDelta 记录在此次调用的 user 事件上，不能从共享会话状态读取上一次的终端。
+        String target = chatCommandEntity.getSessionKey();
+        Map<String, Object> turn = Map.of(ToolContextKeys.LABEL_SESSION_KEY, target == null ? "" : target.trim());
+        Flowable<Event> events = withTurnTracking(runner, sessionId, () ->
+                runner.runAsync(clientId, sessionId, content, runConfig, turn));
 
         return StreamChatResultEntity.builder()
                 .sessionId(sessionId)

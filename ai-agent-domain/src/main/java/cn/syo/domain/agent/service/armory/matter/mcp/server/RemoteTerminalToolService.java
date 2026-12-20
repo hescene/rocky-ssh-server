@@ -22,7 +22,7 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * @author syo
- * @description 通过 WebSocket 让桌面客户端在用户当前的 SSH 终端里执行命令的工具。
+ * @description 通过 WebSocket 让桌面客户端在本轮请求绑定的 SSH 终端里执行命令。
  * 服务端只负责下发和等待，真正执行、危险命令审批都在客户端完成。
  */
 @Slf4j
@@ -51,7 +51,7 @@ public class RemoteTerminalToolService {
     }
 
     @Tool(name = "run_command",
-            description = "在用户当前的 SSH 终端会话里执行一条命令，返回退出码和合并后的输出（stdout+stderr）。"
+            description = "在用户发起本轮对话时选定的 SSH 终端里执行一条命令，返回退出码和合并后的输出（stdout+stderr）。"
                     + "命令会真实作用在远端主机上，危险命令会由客户端弹框让用户确认；用户拒绝时 ok=false、error=rejected_by_user。"
                     + "不要执行交互式命令（vim/top/less 等），需要分页用 head/tail，需要确认时加 -y/--yes。")
     public CommandResult runCommand(
@@ -67,6 +67,10 @@ public class RemoteTerminalToolService {
             return CommandResult.fail("client_offline");
         }
 
+        String sessionKey = contextValue(toolContext, ToolContextKeys.SESSION_KEY);
+        if (sessionKey == null) {
+            return CommandResult.fail("session_unavailable");
+        }
         String trimmed = command == null ? "" : command.trim();
         if (trimmed.isEmpty()) {
             return CommandResult.fail("invalid_command");
@@ -78,7 +82,7 @@ public class RemoteTerminalToolService {
                 pendingToolCallRegistry.register(callId, clientId, sessionId);
 
         boolean sent = toolCallSender.sendToolCall(clientId,
-                new ToolCallMessage(callId, null, trimmed, timeout * 1000, reason));
+                new ToolCallMessage(callId, sessionKey, trimmed, timeout * 1000, reason));
         if (!sent) {
             pendingToolCallRegistry.remove(callId);
             return CommandResult.fail("client_offline");

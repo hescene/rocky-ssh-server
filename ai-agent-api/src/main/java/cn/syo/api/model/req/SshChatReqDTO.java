@@ -32,6 +32,8 @@ public class SshChatReqDTO {
      * sessionId
      */
     String sessionId;
+    /** 发起本轮请求时的 SSH 标签页。未选中终端时仍允许纯文本聊天。 */
+    String sessionKey;
     /**
      * modelId
      */
