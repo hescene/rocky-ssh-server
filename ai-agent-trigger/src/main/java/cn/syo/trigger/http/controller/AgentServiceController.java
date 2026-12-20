@@ -290,6 +290,7 @@ public class AgentServiceController implements IAgentService {
         String clientId = sshChatReqDTO.getClientId();
         String modelId = sshChatReqDTO.getModelId();
         String sessionId = sshChatReqDTO.getSessionId();
+        String sessionKey = sshChatReqDTO.getSessionKey();
         List<String> texts = sshChatReqDTO.getTexts();
         List<UserChatReqDTO.File> files = sshChatReqDTO.getFiles();
         String workDir = sshChatReqDTO.getWorkDir();
@@ -298,11 +299,12 @@ public class AgentServiceController implements IAgentService {
         try {
             // 必须是流式聊天
             if (isStreamChat) {
-                SshChatCommandEntity chatCommandEntity = getSsChatCommandEntity(
-                        files, appId, agentId, clientId, modelId, sessionId, workDir, texts);
-                chatCommandEntity.setSessionKey(sshChatReqDTO.getSessionKey());
+                SshChatCommandEntity chatCommandEntity =
+                    getSshChatCommandEntity(files, appId, agentId, clientId, modelId,
+                        sessionId, sessionKey, workDir, texts);
 
                 StreamChatResultEntity streamChatResultEntity;
+
                 // 如果新建对话
                 if (StringUtil.isNullOrEmpty(sessionId)) {
                     streamChatResultEntity = sshChatServiceAdapter.streamChatWithNewSession(chatCommandEntity);
@@ -428,10 +430,29 @@ public class AgentServiceController implements IAgentService {
         return SseEmitter.event().data(Map.of("type", type, "data", data), MediaType.APPLICATION_JSON);
     }
 
-    private SshChatCommandEntity getSsChatCommandEntity(List<UserChatReqDTO.File> files, String appId, String agentId,
-                                                      String clientId, String modelId, String sessionId, String workDir, List<String> texts) {
-        List<ChatCommandEntity.Content.Text> textList = new ArrayList<>(texts.stream()
-                .map(ChatCommandEntity.Content.Text::new).toList());
+
+    // 组装SSH Chat Command Entity
+    private SshChatCommandEntity getSshChatCommandEntity(
+        List<UserChatReqDTO.File> files,
+        String appId,
+        String agentId,
+        String clientId,
+        String modelId,
+        String sessionId,
+        String sessionKey,
+        String workDir,
+        List<String> texts
+    ) {
+
+        // Text内容转换
+        List<ChatCommandEntity.Content.Text> textList = new ArrayList<>(
+            texts
+            .stream()
+            .map(ChatCommandEntity.Content.Text::new)
+            .toList()
+        );
+
+        // 附件转换
         List<ChatCommandEntity.Content.InlineData> inlineDataList = new ArrayList<>();
 
         if (!Collections.isEmpty(files)) {
@@ -467,6 +488,7 @@ public class AgentServiceController implements IAgentService {
                 .clientId(clientId)
                 .modelId(modelId)
                 .sessionId(sessionId)
+                .sessionKey(sessionKey)
                 .workDir(workDir)
                 .textList(textList)
                 .fileList(java.util.Collections.emptyList())

@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentMap;
 @Slf4j
 public class DropPartialSessionService implements BaseSessionService {
 
+    // 被代理的SessionService
     private final BaseSessionService delegate;
 
     /** 进行中的轮次：sessionId -> 本轮起始的事件位置 */

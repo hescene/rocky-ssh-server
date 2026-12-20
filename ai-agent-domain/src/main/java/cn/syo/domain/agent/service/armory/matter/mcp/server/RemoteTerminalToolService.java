@@ -125,6 +125,7 @@ public class RemoteTerminalToolService {
         return Math.min(MAX_TIMEOUT_SECONDS, Math.max(1, timeoutSeconds));
     }
 
+    // ToolContext将会设置sessionKey
     private static String contextValue(ToolContext toolContext, String key) {
         if (toolContext == null) {
             return null;

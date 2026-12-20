@@ -40,6 +40,7 @@ public class WorkspaceBeforeModelCallback implements Callbacks.BeforeModelCallba
         // 同一聊天可跨标签页甚至有并发请求，只接受当前 invocation 的用户事件。
         terminalForTurn(callbackContext.events(), callbackContext.invocationId())
                 .ifPresent(target -> labels.put(ToolContextKeys.LABEL_SESSION_KEY, target));
+
         // userId 就是 clientId（ChatService 用 clientId 作为 ADK userId），透传给工具层
         if (callbackContext.userId() != null) {
             labels.put(ToolContextKeys.LABEL_CLIENT_ID, callbackContext.userId());

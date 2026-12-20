@@ -33,6 +33,7 @@ import java.util.List;
 @Service
 public class RunnerArmoryNode extends AbstractArmorySupport {
 
+    // 本质是一个new InMemorySessionService()来自SessionStoreConfig
     @Resource
     private  BaseSessionService agentSessionService;
 
