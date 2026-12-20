@@ -29,6 +29,9 @@ public class ChatCommandEntity {
     // session id 用于指定运行在哪个session中
     private String sessionId;
 
+    // 本轮 SSH 终端标识，与 ADK 的 sessionId 独立
+    private String sessionKey;
+
     // client id
     private String clientId;
 
