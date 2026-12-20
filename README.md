@@ -1,170 +1,212 @@
-# AI Agent FrameWork实战教程：从零搭建配置驱动的智能体平台
+# RockySSH Server
 
-脚手架你可以理解为是一个工程模板框架，通过简单的配置即可完成初始化项目工程（IntelliJ IDEA）的搭建，并在工程内提供最为常用的基础服务，免去大家每次做新的项目，都要手动搭建工程的过程。那么搭建一个AI Agent就可使用脚手架快速完成，以嵌入到不同的领域业务，快速完成对应领域的AI Agent开发。
+RockySSH 桌面客户端的 Java 服务端，负责用户认证、模型配置、流式对话和远程命令调度。桌面客户端持有 SSH 连接，负责命令审批、终端写入和结果回传。
 
-在互联网公司中，项目通常分为两类：一类是源自产品业务的需求，另一类则是由研发驱动的纯技术项目（或由基架部门专门负责的技术产品）。后者的初衷在于解决研发在响应业务需求时，频繁且重复的工作负担，同时推动需求制定的统一标准化。
+**在终端 A 发起请求后切换到 B，本轮 `run_command` 仍然只发往 A。** 如果 A 已关闭，调用返回 `session_unavailable`。下一条消息可以在同一聊天中选择 B。
 
-随着2025年起互联网公司纷纷通过AI赋能业务，推动各场景的效率提升，构建多样化的AI Agent智能体业务应用将成为常态。面对大量复杂的工程搭建需求，亟需一套统一的标准化框架，能够快速创建项目，显著降低用户的使用门槛和开发成本。
+[本地运行](#本地运行) · [客户端接入](#客户端接入) · [终端绑定](#终端绑定) · [接口速查](#接口速查) · [验证与排查](#验证与排查) · [源码导航](#源码导航)
 
-## 目录
+## 本地运行
 
-1. [项目定位与技术栈](#一项目定位与技术栈)
-2. [模块结构与整体架构](#二模块结构与整体架构)
-3. [运行准备](#三运行准备)
-4. [逐节教程](#四逐节教程)
-5. [核心机制专题](#五核心机制专题)
-6. [接口一览与调用示例](#六接口一览与调用示例)
-7. [常见问题与排查](#七常见问题与排查)
-8. [后续演进方向](#八后续演进方向)
-9. [附录：提交节点对照表](#附录提交节点对照表)
+项目使用 JDK 17、Maven、Spring Boot 3.4.3、Spring AI 1.1.0-M3 和 Google ADK 0.4.0。以下命令在包含根 [pom.xml](pom.xml) 的目录执行。
 
----
+### 1. 准备依赖
 
-## 一、项目定位与技术栈
+[application.yml](ai-agent-app/src/main/resources/application.yml) 默认启用 `dev`。[application-dev.yml](ai-agent-app/src/main/resources/application-dev.yml) 定义数据源、认证和上传参数，并导入 [ai-agent.yml](ai-agent-app/src/main/resources/agent/ai-agent.yml)。
 
-这个项目不是“调用一次大模型 API”的 Demo，而是一套**配置驱动的 AI Agent 装配框架**：
+| 服务 | 开发环境默认值 | 用途 |
+| --- | --- | --- |
+| MySQL | `127.0.0.1:13306`，库名 `rocky-ssh` | 用户、设备、个人资料及刷新令牌 |
+| Redis | `127.0.0.1:16379` | 启动时创建 Redisson 客户端 |
+| HTTP / SSE | `http://127.0.0.1:8080/ai-agent/api/v1` | 认证、模型、聊天和文件接口 |
+| WebSocket | `ws://127.0.0.1:8080/ws/agent` | 终端注册、心跳、工具调用和结果回传 |
 
-- 用 YAML 描述 Agent 应用、模型、单 Agent、工作流、MCP 工具和 Skill；
-- 应用启动后由装配树自动构建 `OpenAiChatModel → LlmAgent → Workflow → Runner`；
-- 对外提供同步对话、SSE 流式对话、文件上传和会话查询接口；
-- Agent 支持工具调用（MCP / 本地工具）、Skill、多模态输入和多 Agent 工作流。
+仓库未提供完整的建库建表脚本。首次部署需准备匹配的表结构。登录和用户资料功能涉及 `user`、`user_device`、`user_refresh_token` 和 `user_info`，字段可对照 [MyBatis 映射文件](ai-agent-infrastructure/src/main/resources/mybatis/mapper)。
 
-### 技术栈
+### 2. 设置环境变量
 
-| 层次 | 选型 | 版本 |
-|---|---|---|
-| 语言 / 构建 | Java + Maven | 17 |
-| 基础框架 | Spring Boot | 3.4.3 |
-| 模型接入 | Spring AI（OpenAI 兼容） | 1.1.0-M3 |
-| Agent 运行时 | Google ADK | 0.4.0 |
-| ADK ↔ Spring AI 桥接 | google-adk-spring-ai | 0.4.0 |
-| Skill 支持 | spring-ai-agent-utils（SkillsTool） | 0.4.2 |
-| MCP | spring-ai MCP Client / MCP Java SDK | 随 Spring AI |
-| 装配树 | xfg-wrench-starter-design-framework | 3.0.0 |
-| 持久化 / 脚手架 | MyBatis、MySQL | 随项目 |
-| 文件处理 | Apache PDFBox | 3.0.4 |
+在启动进程的环境或 IDE 运行配置中设置这些变量。使用本地开发凭证，避免将真实值写入仓库。示例模板 [ai-agent-example.yml](ai-agent-app/src/main/resources/agent/ai-agent-example.yml) 仅供参考，启动时读取已有的 `ai-agent.yml`。
 
-### 设计目标
+| 环境变量 | 用途 |
+| --- | --- |
+| `ROCKY_DB_PASSWORD` | MySQL 密码，默认用户名为 `root` |
+| `ROCKY_JWT_SECRET` | HTTP 登录访问令牌的签名密钥，仅服务端使用 |
+| `ROCKY_WS_TOKEN` | WebSocket 握手共享令牌，客户端须配置相同的值 |
+| `DEEPSEEK_API_KEY` | 默认 Agent 的模型凭证 |
+| `BAIDU_AI_SEARCH_API_KEY` | 百度搜索 MCP 的凭证 |
+| `ANYSEARCH_API_KEY` | AnySearch MCP 的凭证 |
 
-1. **配置即应用**：新增一个 Agent 应用不需要写新的 Java 装配代码，只改 YAML。
-2. **可组合**：单 Agent、顺序/并行/循环工作流可以互相嵌套。
-3. **可扩展**：模型、MCP 工具、Skill、插件都通过工厂或配置扩展。
-4. **可观测**：插件记录用户消息、Agent 生命周期、LLM 请求响应；流式链路透传结束原因。
+> [UserAuthConfig](ai-agent-app/src/main/java/cn/syo/config/UserAuthConfig.java) 启动时会以 INFO 级别记录认证配置对象，日志中可能包含 JWT 签名密钥。下方启动命令将这个类的日志级别设为 WARN。使用 IDE 启动时也可添加同一程序参数。
 
----
+仅运行下面的终端绑定测试时，无需启动这些服务或提供真实密钥。
 
-## 二、模块结构与整体架构
-
-### 模块职责
-
-| 模块 | 职责 |
-|---|---|
-| `ai-agent-api` | 对外接口定义、请求/响应 DTO |
-| `ai-agent-domain` | 核心领域：装配节点、Agent、ChatService、MCP、Skill、文件服务 |
-| `ai-agent-infrastructure` | 基础设施（当前主要是脚手架预留包） |
-| `ai-agent-trigger` | HTTP 触发器：Agent / 文件上传 Controller |
-| `ai-agent-app` | Spring Boot 启动、配置类、YAML 资源、Dockerfile |
-| `ai-agent-types` | 常量、枚举、异常等通用类型 |
-
-### 装配链路
-
-```text
-ApplicationReadyEvent
-        │
-        ▼
-ArmoryService.acceptArmoryAgents(tables)
-        │
-        ▼
-DefaultArmoryFactory.armoryStrategyHandler()
-        │
-        ▼
-RootArmoryNode
-   → AiApiArmoryNode         构建 OpenAiApi
-   → ChatModelArmoryNode     构建 OpenAiChatModel + 工具 + Skill
-   → AgentArmoryNode         构建 LlmAgent（内部包 MySpringAI）
-   → AgentWorkflowArmoryNode 分析依赖、拓扑排序
-        → SequentialAgentArmoryNode
-        → ParallelAgentArmoryNode
-        → LoopAgentArmoryNode
-   → RunnerArmoryNode        构建 Runner，注册到 Spring 容器
-```
-
-每个节点都继承 `AbstractArmorySupport`，实现 `doApply` 做本节点装配，实现 `get` 返回下一个节点；`router()` 负责把控制权交给下一个节点。
-
-### 对话链路
-
-```text
-AgentServiceController
-   → ChatService
-      → Runner.runAsync(userId, sessionId, Content)
-         → ADK 执行 Agent / Workflow
-            → MySpringAI.generateContent(LlmRequest)
-               → Spring AI OpenAiChatModel.call/stream
-                  → 模型 / 工具 / Skill
-   → SSE 推送给前端（start / delta / done / error）
-```
-
----
-
-## 三、运行准备
-
-### 环境
-
-- JDK 17
-- Maven 3.8+
-- MySQL 8（脚手架默认连接 `127.0.0.1:3306`）
-- 一个 OpenAI 兼容的模型服务（示例使用 DeepSeek）
-
-### 配置
-
-`ai-agent-app/src/main/resources/application.yml` 只负责激活 profile：
-
-```yaml
-spring:
-  config:
-    name: ai-agent-app
-  profiles:
-    active: dev
-```
-
-`application-dev.yml` 负责端口、数据源、上传目录，并导入 Agent 配置：
-
-```yaml
-server:
-  port: 8091
-
-spring:
-  config:
-    import:
-      - classpath:agent/ai-agent.yml
-
-app:
-  upload:
-    local-dir: ./data/upload
-    base-url: ""
-    url-prefix: /files
-    max-size: 10485760
-    absolute-uri: true
-```
-
-Agent 配置位于 `agent/ai-agent.yml`。仓库里提供的是 `ai-agent-example.yml` 模板，使用时复制一份并填入真实 `api-key`，不要让密钥进入版本库。
-
-### 启动
+### 3. 打包并启动
 
 ```bash
-mvn -pl ai-agent-app -am spring-boot:run
+mvn -pl ai-agent-app -am package -DskipTests
+java -jar ai-agent-app/target/ai-agent-app.jar --logging.level.cn.syo.config.UserAuthConfig=WARN
 ```
 
-或者直接在 IDE 中运行 `cn.syo.Application`。启动后 `ApplicationReadyEvent` 会触发自动装配，日志中可以看到每个 Agent App 的装配过程。
+也可以在 IDE 运行 [cn.syo.Application](ai-agent-app/src/main/java/cn/syo/Application.java)。启动后，用未携带登录凭证的请求验证 HTTP 端口和认证过滤器。
 
-### 数据与文件
+```bash
+curl -i http://127.0.0.1:8080/ai-agent/api/v1/user/info
+```
 
-- 会话默认使用 ADK 的 `InMemorySessionService`，重启后会话丢失；生产环境应替换为持久化实现。
-- 上传文件默认落在 `./data/upload`，通过 `/files/**` 提供只读预览。
+预期返回 `401 Unauthorized`。这一步只验证服务和过滤器可达，完整联调还需要登录、注册模型和连接桌面端。
 
----
+## 客户端接入
 
-## 四、逐节教程
+HTTP 接口以 `/ai-agent/api/v1` 为前缀，负责接收对话并返回模型输出。WebSocket 负责把工具调用送到持有 SSH 连接的客户端。两条通道通过同一个 `clientId` 对应到桌面端。
+
+1. **登录。** 调用 `POST /auth/login`，提交 `username`、`password` 和 `clientId`。从响应的 `data.accessToken` 读取访问令牌，在受保护的 HTTP 请求中携带 `Authorization: Bearer <accessToken>`。
+2. **配置并选择模型。** 桌面端通过 `POST /update_client_agent_config` 配置模型服务，再通过 `PUT /client_select_agent_model` 选择模型并注册动态 Runner。确认选择接口返回 `data: true`。默认 `appId` 和 `agentId` 均为 `RockySSHAgent`。
+3. **连接工具通道。** 桌面端连接 `/ws/agent?token=<ROCKY_WS_TOKEN>`，发送 `hello` 和终端列表。收到 `welcome` 后，使用 `session_update` 同步终端变化，并以 `pong` 响应 `ping`。纯文本对话可以不选终端。
+4. **发送消息。** 首轮传 `sessionId: null`，后续使用 `start` 返回的聊天 ID。每次发送时重新读取选中的终端标签页 ID，放入 `sessionKey`。同一请求重试时保留最初的目标。
+
+> 当前 WebSocket 使用共享令牌，HTTP 使用登录访问令牌。共享令牌无法证明具体用户的身份。请在可信环境中联调，避免在日志、截图或检视记录中暴露带令牌的连接地址。
+
+### 流式请求示例
+
+下面示例假设桌面端已为 `desktop-01` 注册模型 `deepseek-flash`，且 `ACCESS_TOKEN` 已保存在当前终端环境中。实际调用时替换为已注册的客户端和模型。示例使用 `sessionKey: null`，可以先验证文本回复。
+
+```bash
+curl -N 'http://127.0.0.1:8080/ai-agent/api/v1/stream_chat' \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: text/event-stream' \
+  --data '{
+    "appId": "RockySSHAgent",
+    "agentId": "RockySSHAgent",
+    "clientId": "desktop-01",
+    "modelId": "deepseek-flash",
+    "sessionId": null,
+    "sessionKey": null,
+    "stream": true,
+    "texts": ["请用一句话解释 SSH 的作用，无需执行命令。"],
+    "files": []
+  }'
+```
+
+每个 SSE 事件的 `data:` 后面是一段 JSON。读取 JSON 的 `type` 字段区分事件，成功时通常收到以下序列。
+
+```text
+data: {"type":"start","data":{"sessionId":"chat-01"}}
+
+data: {"type":"delta","data":{"author":"RockySSHAgent","content":"SSH 提供加密的远程登录通道。"}}
+
+data: {"type":"done","data":{"finishReason":"stop"}}
+```
+
+`delta` 可以出现多次。遇到 `error` 时读取 `data.message` 并结束等待，流初始化失败时可能直接收到 `error`。
+
+## 终端绑定
+
+第 17 项将远程命令绑定到**发送消息时的终端**。一次请求可以包含多次工具调用，这些调用共享本轮的目标。即使聊天 ID 相同，下一轮也可以选择不同终端。
+
+| 标识 | 对应对象 | 在哪里使用 |
+| --- | --- | --- |
+| `clientId` | 桌面客户端 | 将 HTTP 请求与 WebSocket 连接关联 |
+| `sessionId` | ADK 聊天会话 | 多轮对话复用历史 |
+| `invocationId` | 本轮 ADK 运行 | 从用户事件中定位本轮终端 |
+| `sessionKey` | SSH 标签页 | 桌面端据此找到本机 PTY |
+| `callId` | 一次工具调用 | 将 `tool_result` 与发出的 `tool_call` 配对 |
+
+```mermaid
+sequenceDiagram
+    participant C as RockySSH 桌面端
+    participant S as 服务端
+    participant R as ADK Runner
+    participant A as SSH 终端 A
+    C->>S: POST stream_chat，sessionKey = A
+    S->>R: runAsync，写入本轮用户事件
+    Note over C: 用户切换到终端 B
+    R->>S: run_command，工具上下文携带 A
+    S->>C: WebSocket tool_call，目标 A
+    alt A 仍可用且审批允许
+        C->>A: 执行命令
+        A-->>C: 输出和退出码
+        C-->>S: tool_result，携带原 callId
+    else A 已关闭
+        C-->>S: tool_result，session_unavailable
+    end
+    S-->>R: 返回工具结果
+    S-->>C: SSE 返回模型回复
+```
+
+服务端按以下顺序传递目标。
+
+1. [AgentServiceController](ai-agent-trigger/src/main/java/cn/syo/trigger/http/controller/AgentServiceController.java) 读取 `sessionKey`，经 [SshChatServiceAdapter](ai-agent-domain/src/main/java/cn/syo/domain/agent/adapter/SshChatServiceAdapter.java) 传给聊天服务。
+2. [ChatService](ai-agent-domain/src/main/java/cn/syo/domain/agent/service/chat/ChatService.java) 将标识放入 ADK 的 `stateDelta`。[WorkspaceBeforeModelCallback](ai-agent-domain/src/main/java/cn/syo/domain/agent/service/workspace/WorkspaceBeforeModelCallback.java) 只读取当前 `invocationId` 对应的用户事件，防止误用其他轮次写入的共享状态。
+3. [MySpringAI](ai-agent-domain/src/main/java/cn/syo/domain/agent/service/armory/matter/patch/MySpringAI.java) 将目标写入 Spring AI 的 `ToolContext`。本轮未选终端时清除旧值。
+4. [RemoteTerminalToolService](ai-agent-domain/src/main/java/cn/syo/domain/agent/service/armory/matter/mcp/server/RemoteTerminalToolService.java) 在目标缺失时返回 `session_unavailable`。有目标时通过 WebSocket 下发 `tool_call`，由桌面端校验终端、审批并执行。
+
+旧版客户端如果未发送 `sessionKey`，仍可进行文本对话，远程命令会因缺少目标被拒绝。联调时应使用支持终端绑定的客户端。
+
+## 接口速查
+
+下表中的 HTTP 路径均相对于 `/ai-agent/api/v1`。除标注的例外外，接口需要登录访问令牌，具体规则见 [UserAuthFilter](ai-agent-trigger/src/main/java/cn/syo/trigger/http/filter/UserAuthFilter.java)。
+
+| 功能 | 方法与路径 | 说明 |
+| --- | --- | --- |
+| 注册与登录 | `POST /auth/register`、`POST /auth/login`、`POST /auth/refresh_token` | 无需访问令牌 |
+| 退出与资料 | `POST /auth/logout`、`GET /user/info`、`POST /user/info` | 退出、查询或修改个人资料 |
+| Agent 发现 | `GET /query_all_agent_app_info`、`GET /query_app_agent_info` | 后者传 `agentAppId` |
+| 客户端模型 | `POST /update_client_agent_config`、`GET /get_client_agent_models`、`PUT /client_select_agent_model` | 访问令牌可选，提供时会校验 |
+| 客户端能力 | `GET /get_client_agent_capabilities`、`POST /update_client_agent_capabilities` | 查询或保存工具、MCP 和 Skill 配置 |
+| 聊天与会话 | `POST /stream_chat`、`POST /query_client_session`、`DELETE /remove_client_session` | 流式聊天需传 `stream: true` |
+| 文件与目录 | `POST /upload_file`、`GET /query_directories` | 文件上传使用 `multipart/form-data`，目录查询针对服务端文件系统 |
+
+## 验证与排查
+
+### 运行终端绑定测试
+
+```bash
+mvn -pl ai-agent-domain -am test \
+  -Dtest=TerminalBindingTest \
+  -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+[TerminalBindingTest](ai-agent-domain/src/test/java/cn/syo/domain/agent/service/workspace/TerminalBindingTest.java) 覆盖不同轮次的事件隔离、空目标拒绝和同一聊天依次选择 A、B、无终端的场景。测试使用真实 ADK Runner 和模拟模型，不连接远程主机。
+
+### 双终端手动验收
+
+在两台便于区分的测试主机上打开 A、B 两个标签页。先分别运行 `hostname`，记录预期结果。确认模型实际触发了 `run_command`，再核对终端回显与工具结果。
+
+| 操作 | 预期结果 |
+| --- | --- |
+| 在 A 请求执行 `hostname`，模型回复前切换到 B | 命令只写入 A，B 没有该命令的输入 |
+| 在同一聊天中从 B 发起下一轮请求 | 本轮使用 B |
+| 在工具下发前关闭选中的 A | 返回 `session_unavailable`，不转发到 B |
+| 未选中终端时发起文本对话 | 可以正常回答，尝试执行命令时拒绝调用 |
+
+### 常见问题
+
+| 现象 | 检查方法 |
+| --- | --- |
+| HTTP 返回 `401` | 检查 `Authorization` 中的访问令牌及有效期。WebSocket 共享令牌不能代替登录令牌。 |
+| 模型选择返回 `false` 或提示 Runner 未注册 | 核对 `clientId`、`modelId` 和配置更新时的登录状态。当前版本在已登录更新配置时会拼接用户 ID，选择模型时按传入的客户端 ID 查询，两个键可能不一致。 |
+| `Session not found` | 服务端在内存中保存 ADK 会话和客户端模型配置。服务重启后重新配置模型并使用 `sessionId: null` 创建新会话。 |
+| `client_offline` 或工具超时 | 检查握手令牌、`hello` 和 `welcome`、客户端 ID 及心跳。默认心跳间隔 25 秒，空闲超时 60 秒，工具默认等待 180 秒。 |
+| `session_unavailable` | 核对发送请求时的 `sessionKey` 与客户端最新终端列表。若原连接已关闭，请选择有效终端后重新发送消息。 |
+
+## 源码导航
+
+| 模块 | 主要职责 |
+| --- | --- |
+| [ai-agent-app](ai-agent-app) | 启动入口、Spring 配置、Agent 模板和 WebSocket 端点 |
+| [ai-agent-api](ai-agent-api) | 接口定义、请求 DTO 和响应模型 |
+| [ai-agent-trigger](ai-agent-trigger) | HTTP 控制器、认证过滤器、WebSocket 消息处理与连接注册 |
+| [ai-agent-domain](ai-agent-domain) | Agent 装配、聊天、工具调度、用户认证与业务规则 |
+| [ai-agent-infrastructure](ai-agent-infrastructure) | MyBatis 持久化、缓存和内存仓储 |
+| [ai-agent-types](ai-agent-types) | WebSocket 消息、通用类型与异常定义 |
+
+## 框架教程归档
+
+<details>
+<summary>展开原框架的 22 节开发笔记</summary>
+
+以下笔记记录了早期框架的实现过程。章节编号和历史提交号属于原教程，与 RockySSH 的需求分支编号相互独立。当前接口与运行参数以上文为准。
 
 ### 第一节：初始化工程
 
@@ -932,182 +974,4 @@ return List.of(builder.build());
 - 出错时先下发 `error` 事件，再 `complete()`；
 - 不使用 `completeWithError()`，避免连接一直挂着、前端一直显示“正在执行”。
 
----
-
-## 五、核心机制专题
-
-### 5.1 装配树
-
-- 每个节点只关心一件事：从上下文取输入、产出结果、放回上下文；
-- 节点之间不直接依赖，通过 `DynamicContext` 解耦；
-- 新增能力 = 新增节点 + 在 `get()` 里插入路由。
-
-### 5.2 Spring AI 与 ADK 的边界
-
-| 能力 | 由谁负责 |
-|---|---|
-| Agent 编排、工作流、会话、工具调用循环 | ADK |
-| 模型调用、工具执行、流式 chunk | Spring AI |
-| 桥接 | `MySpringAI` + `MyMessageConverter` |
-
-### 5.3 流式事件模型
-
-```text
-partial=true   增量文本，前端逐字显示，不写会话历史
-partial=false  最终聚合文本，写会话历史，驱动 outputKey
-tool call      单独事件，参与工具执行，不参与文本聚合
-```
-
-前端展示时只消费 partial；历史与工作流依赖 final；Controller 负责去重。
-
-### 5.4 会话与历史
-
-- ADK `InMemorySessionService` 保存事件；
-- `DropPartialSessionService` 过滤 partial；
-- 一轮失败回滚本轮事件；
-- 生产环境建议替换为持久化 SessionService。
-
-### 5.5 MCP 与 Skill 的区别
-
-| 维度 | MCP | Skill |
-|---|---|---|
-| 来源 | 远端/本地 MCP Server | `SKILL.md` 目录或 classpath 资源 |
-| 暴露方式 | MCP 协议转换出的工具 | 一个名为 `Skill` 的工具 + 工具描述里的技能清单 |
-| 适用场景 | 搜索、数据库、外部系统 | 领域知识、操作手册、脚本流程 |
-
----
-
-## 六、接口一览与调用示例
-
-### 同步对话
-
-```bash
-curl -s -X POST http://127.0.0.1:8091/ai-agent/api/v1/chat \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "appId":"CommonAgentApp",
-    "agentId":"CommonAgent",
-    "userId":"syo",
-    "texts":["你好"],
-    "stream":false
-  }'
-```
-
-### 流式对话
-
-```bash
-curl -N -X POST http://127.0.0.1:8091/ai-agent/api/v1/stream_chat \
-  -H 'Content-Type: application/json' \
-  -H 'Accept: text/event-stream' \
-  -d '{
-    "appId":"CommonAgentApp",
-    "agentId":"CommonAgent",
-    "userId":"syo",
-    "texts":["介绍一下你自己"],
-    "stream":true
-  }'
-```
-
-### 目录浏览
-
-```bash
-curl -s 'http://127.0.0.1:8091/ai-agent/api/v1/query_directories?path=/Users/example/Code'
-```
-
----
-
-## 七、常见问题与排查
-
-### 1. `Multiple tools with the same name (Skill)`
-
-原因：每个 skill 源分别 `SkillsTool.build()`，生成多个同名工具。
-
-解决：所有源加进同一个 `SkillsTool.Builder`，只 build 一次（见第二十二节）。
-
-### 2. 前端一直显示“正在执行”
-
-原因：SSE 出错时使用 `completeWithError()`，已提交的 `text/event-stream` 响应进入错误分发，客户端收不到结束信号。
-
-解决：先发 `error` 事件，再 `complete()`；前端收到 `error` 即停止等待并复位按钮。
-
-### 3. 流式回答末尾少一段
-
-原因：Controller 在已有 partial 时会丢弃最终聚合事件；如果模型最后的内容只出现在聚合事件里，就会丢。
-
-解决：确保增量与聚合来自同一份文本；需要时对比 `textAccumulator` 与 partial 拼接结果。
-
-### 4. 不知道回答为什么结束
-
-解决：使用 `done` 事件里的 `finishReason`。`max_tokens` 表示被输出上限截断，`stop` 表示正常结束。
-
-### 5. 工作流循环依赖
-
-现象：启动时抛 `AgentWorkflow循环依赖异常`。
-
-解决：检查 `sub-agents` 是否形成环；拓扑排序只能处理有向无环图。
-
-### 6. MCP 初始化失败
-
-现象：日志出现 `tool xxx mcp init fail`。
-
-解决：检查 Base URI、endpoint、API Key、超时；单个 MCP 失败不会阻断其他 Agent 装配。
-
-### 7. PDF 上传后模型说看不到内容
-
-原因：模型不支持文件内容块，或 PDF 是扫描件。
-
-解决：项目会先抽取 PDF 文本；扫描件需要 OCR，或换支持视觉的模型。
-
----
-
-## 八、后续演进方向
-
-当前项目是一个单体 DDD 应用，但已经具备拆分的基础：
-
-1. **鉴权服务**：独立 `ai-auth`，JWT + Redis，网关统一验签；
-2. **API 网关**：`/auth/**` 转发认证服务，`/ai-agent/**` 校验 JWT 后注入用户身份；
-3. **服务发现与配置中心**：Nacos；
-4. **会话持久化**：把 `InMemorySessionService` 换成数据库实现；
-5. **可观测性**：链路追踪、指标、结构化日志。
-
-注意：Java 17 / Spring Boot 3.4 的新服务与 Java 8 / Spring Boot 2.7 的老服务不要共享公共 jar，通过 HTTP/JSON 或 MQ 通信。
-
----
-
-## 附录：提交节点对照表
-
-| 节 | 日期 | Commit | 分支 | 主题 |
-|---|---|---|---|---|
-| 1 | 2026-10-15 | `e9f4244` | 第一节：初始化工程 | DDD 多模块骨架 |
-| 2 | 2026-10-15 | `336c50f` | 第二节：Api功能测试 | Spring AI / ADK 三种 Agent |
-| 3 | 2026-10-17 | `42dfce7` | 第三节：智能体配置表设计 | YAML 配置驱动 |
-| 4 | 2026-10-18 | `3ec865e` | 第四节：装配域结构化定义 | 装配树骨架 |
-| 5 | 2026-10-18 | `0ed3d6b` | 第五节：装配AiApiNode节点 | OpenAiApi |
-| 6 | 2026-10-18 | `c822f6f` | 第六节：装配ChatModelNode节点 | ChatModel + 工具 |
-| 7 | 2026-10-19 | `5771170` | 第七节：装配AgentNode节点 | LlmAgent |
-| 8-9 | 2026-10-19 | `262f86f` | 第八～九节：装配AgentWorkflowNode节点及其子节点 | 工作流 + 拓扑排序 |
-| 10 | 2026-10-20 | `9461055` | 第十节：装配RunnerNode节点 | Runner 与 Bean 注册 |
-| 11 | 2026-10-20 | `76cd350` | 第十一节：装配流程和模型对话测试 | 首次端到端对话 |
-| 12 | 2026-10-21 | `12cc7b0` | 第十二节：增强RunnerNode节点装配多个Agent | main / all 策略 |
-| 13 | 2026-10-21 | `b919d16` | 第十三节：优化工作流Node节点的流转代码 | 统一流转逻辑 |
-| 14 | 2026-10-21 | `c1e95d8` | 第十四节：Mcp工具装配优化和Bug修复 | 四类 MCP |
-| 15 | 2026-10-22 | `ba2bca9` | 第十五节：添加日志、注释 | 容错与可观测性 |
-| 16 | 2026-10-22 | `98c4e1c` | 第十六节：添加插件、优化代码 | 插件机制 |
-| 17 | 2026-10-22 | `81ef04a` | 第十七节：SpringAI和ADK支持多模态 | 桥接与多模态 |
-| 18 | 2026-10-23 | `2cdd5ef` | 第十八节：ChatService服务 | 对话服务 |
-| 19 | 2026-10-24 | `797f8de` | 第十九节：Controller实现 | HTTP / SSE |
-| 20 | 2026-10-24 | `7c74a85` | 第二十节：文件上传，对话实现附加文件 | 上传与多模态 |
-| 21 | 2026-10-25 | `78a8b52` | 第二十一节：内部工具丰富 | 文件 / 终端工具 |
-| 22 | 2026-10-25 | `4a3b2e0` | 第二十二节：Skill装配 | Skill、工作目录、finishReason |
-
----
-
-## 结语
-
-这套项目的核心不是“用了多少框架”，而是三层抽象：
-
-1. **配置抽象**：用 YAML 描述一个 Agent 应用；
-2. **装配抽象**：用装配树把配置翻译成 ADK / Spring AI 对象；
-3. **运行抽象**：用 Runner + Session 把对话变成可复用服务。
-
-掌握这三层之后，增加模型、工具、Skill、工作流，都只是往对应层里加一个实现，而不是重写整个工程。
+</details>

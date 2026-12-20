@@ -18,6 +18,9 @@ public final class ToolContextKeys {
     /** Spring AI ToolContext 中的 ADK 会话 id */
     public static final String SESSION_ID = "sessionId";
 
+    public static final String SESSION_KEY = "sessionKey";
+    public static final String LABEL_SESSION_KEY = "ai.agent.sessionKey";
+
     private ToolContextKeys() {
     }
 }

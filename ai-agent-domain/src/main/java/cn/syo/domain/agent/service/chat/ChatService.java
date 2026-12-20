@@ -11,6 +11,7 @@ import cn.syo.domain.agent.repository.IClientSessionsRepository;
 import cn.syo.domain.agent.service.IChatService;
 import cn.syo.domain.agent.service.armory.factory.DefaultArmoryFactory;
 import cn.syo.domain.agent.service.workspace.WorkspaceRegistry;
+import cn.syo.domain.agent.service.tool.ToolContextKeys;
 import com.google.adk.agents.RunConfig;
 import com.google.adk.events.Event;
 import com.google.adk.runner.Runner;
@@ -291,19 +292,24 @@ public class ChatService implements IChatService {
 
     @Override
     public StreamChatResultEntity streamChatWithSpecificSession(ChatCommandEntity chatCommandEntity) {
+
+        // 1. 获取必要参数用于获取对应的Runner
         String appId = chatCommandEntity.getAgentAppId();
         String agentId = chatCommandEntity.getAgentId();
         String clientId = chatCommandEntity.getClientId();
         String sessionId = chatCommandEntity.getSessionId();
 
-        // 获取先前注册好的Runner
+        // 2. 获取先前注册好的Runner
         AiAgentRegisterVO aiAgentRegisterVO = defaultArmoryFactory.getRegisteredAiAgent(appId + "-" + agentId);
 
         if (null == aiAgentRegisterVO) {
             throw new RuntimeException("❌ 聊天失败, 失败原因: 未注册" + appId + "-" +  agentId);
         }
 
+        // 3. 设置session的工作空间
         workspaceRegistry.set(sessionId, chatCommandEntity.getWorkDir());
+
+        // 4. 获取用户的消息
         List<Part> parts = new ArrayList<>();
         List<ChatCommandEntity.Content.Text> texts = chatCommandEntity.getTextList();
         if (null != texts && !texts.isEmpty()) {
@@ -326,16 +332,22 @@ public class ChatService implements IChatService {
             }
         }
 
-        // 获取用户消息
         Content content = Content.builder().role("user").parts(parts).build();
 
-        // 获取运行体
+        // 5. 获取运行体
         Runner runner = aiAgentRegisterVO.getRunner();
         RunConfig runConfig = RunConfig.builder()
                 .setStreamingMode(RunConfig.StreamingMode.SSE)
                 .build();
-        Flowable<Event> events = withTurnTracking(runner, chatCommandEntity.getSessionId(), () ->
-                runner.runAsync(chatCommandEntity.getClientId(), chatCommandEntity.getSessionId(), content, runConfig));
+
+        // 6. ADK 把 stateDelta 记录在此次调用的 user 事件上，不能从共享会话状态读取上一次的终端。
+        String targetSessionKey = chatCommandEntity.getSessionKey();
+        Map<String, Object> turn = Map.of(ToolContextKeys.LABEL_SESSION_KEY,
+                targetSessionKey == null ? "" : targetSessionKey.trim());
+
+        // 7. 返回流式事件
+        Flowable<Event> events = withTurnTracking(runner, sessionId, () ->
+                runner.runAsync(clientId, sessionId, content, runConfig, turn));
 
         return StreamChatResultEntity.builder()
                 .sessionId(sessionId)
@@ -347,7 +359,8 @@ public class ChatService implements IChatService {
     /**
      * 包装一轮执行：开始前记录基线，出错回滚，结束清理。
      */
-    private Flowable<Event> withTurnTracking(Runner runner, String sessionId,
+    private Flowable<Event> withTurnTracking(Runner runner,
+                                             String sessionId,
                                              java.util.function.Supplier<Flowable<Event>> source) {
         DropPartialSessionService tracker = asTracker(runner);
         if (tracker == null) {

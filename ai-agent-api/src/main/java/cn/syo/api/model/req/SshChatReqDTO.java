@@ -20,34 +20,47 @@ public class SshChatReqDTO {
      * appId
      */
     String appId;
+
     /**
      * agentId
      */
     String agentId;
+
     /**
      * clientId
      */
     String clientId;
+
     /**
-     * sessionId
+     * sessionId（指的是Agent的会话）
      */
     String sessionId;
+
+    /**
+     * sessionKey（指的是SSH会话）
+     */
+    String sessionKey;
+
     /**
      * modelId
      */
     String modelId;
+
     /**
      * 是否流式请求
      */
     Boolean stream;
+
     /**
      * 文本内容
      */
     List<String> texts;
+
     /**
      * 文件内容
      */
     List<UserChatReqDTO.File> files;
+
     /**
      * 工作目录，绝对路径；为空时使用默认目录
      */
