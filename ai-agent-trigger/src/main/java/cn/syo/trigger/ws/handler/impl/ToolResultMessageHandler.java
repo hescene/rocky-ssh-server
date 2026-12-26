@@ -1,5 +1,6 @@
 package cn.syo.trigger.ws.handler.impl;
 
+import cn.syo.trigger.ws.ConnectionTickets;
 import cn.syo.domain.agent.service.tool.PendingToolCallRegistry;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.types.ws.ctos.ToolResultMessage;
@@ -34,7 +35,9 @@ public class ToolResultMessageHandler implements IWsMessageHandler {
             return;
         }
 
-        if (message.callId() == null || !pendingToolCallRegistry.complete(message.callId(), message)) {
+        if (message.callId() == null || !pendingToolCallRegistry.complete(
+                (String) session.getAttributes().get(ConnectionTickets.CLIENT),
+                session.getId(), message)) {
             log.warn("⚠️ 未找到对应的工具调用（可能已超时或已取消）: callId={}", message.callId());
             return;
         }

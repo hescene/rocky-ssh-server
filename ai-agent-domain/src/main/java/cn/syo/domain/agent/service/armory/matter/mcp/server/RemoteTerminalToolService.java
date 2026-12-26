@@ -68,7 +68,8 @@ public class RemoteTerminalToolService {
         }
 
         String sessionKey = contextValue(toolContext, ToolContextKeys.SESSION_KEY);
-        if (sessionKey == null) {
+        String turnId = contextValue(toolContext, ToolContextKeys.TURN_ID);
+        if (sessionKey == null || turnId == null) {
             return CommandResult.fail("session_unavailable");
         }
         String trimmed = command == null ? "" : command.trim();
@@ -82,14 +83,14 @@ public class RemoteTerminalToolService {
                 pendingToolCallRegistry.register(callId, clientId, sessionId);
 
         boolean sent = toolCallSender.sendToolCall(clientId,
-                new ToolCallMessage(callId, sessionKey, trimmed, timeout * 1000, reason));
+                new ToolCallMessage(callId, turnId, sessionKey, trimmed, timeout * 1000, reason));
         if (!sent) {
             pendingToolCallRegistry.remove(callId);
             return CommandResult.fail("client_offline");
         }
 
-        log.info("🧰 下发工具调用: callId={}, clientId={}, sessionId={}, command={}",
-                callId, clientId, sessionId, trimmed);
+        log.info("🧰 下发工具调用: callId={}, clientId={}, sessionId={}",
+                callId, clientId, sessionId);
 
         try {
             ToolResultMessage result = future.get(timeout, TimeUnit.SECONDS);

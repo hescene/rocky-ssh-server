@@ -1,5 +1,7 @@
 package cn.syo.trigger.http.controller;
 
+import cn.syo.trigger.ws.ClientIdentity;
+import cn.syo.trigger.ws.ConnectionTickets;
 import cn.syo.api.IAgentService;
 import cn.syo.api.model.req.SshChatReqDTO;
 import cn.syo.api.model.req.UserChatReqDTO;
@@ -69,6 +71,9 @@ public class AgentServiceController implements IAgentService {
 
     @Resource
     private ToolCallCanceller toolCallCanceller;
+
+    @Resource
+    private ConnectionTickets tickets;
 
     @RequestMapping(value = "query_all_agent_app_info", method = RequestMethod.GET)
     @Override
@@ -149,6 +154,11 @@ public class AgentServiceController implements IAgentService {
         }
     }
 
+    @RequestMapping(value = "ws_ticket", method = RequestMethod.POST)
+    public Response<String> ticket(@RequestParam String clientId) {
+        return Response.ok(tickets.issue(ClientIdentity.required(clientId)));
+    }
+
     @RequestMapping(value = "query_client_session", method = RequestMethod.POST)
     @Override
     public Response<List<SessionInfoRespVO>> queryClientSession(@RequestBody ClientSessionReqDTO clientSessionReqDTO) {
@@ -156,7 +166,7 @@ public class AgentServiceController implements IAgentService {
             List<Session> userSessions = chatService.getClientSessions(ClientSessionVO
                     .builder()
                     .appId(clientSessionReqDTO.getAppId())
-                    .clientId(clientSessionReqDTO.getClientId())
+                    .clientId(ClientIdentity.required(clientSessionReqDTO.getClientId()))
                     .build());
             List<SessionInfoRespVO> result = java.util.Collections.emptyList();
 
@@ -189,7 +199,7 @@ public class AgentServiceController implements IAgentService {
     @RequestMapping(value = "remove_client_session", method = RequestMethod.DELETE)
     @Override
     public Response<Boolean> removeClientSession(@RequestParam String appId, @RequestParam String agentId, @RequestParam String clientId, @RequestParam String sessionId) {
-        boolean result = chatService.removeClientSession(appId, agentId, clientId, sessionId);
+        boolean result = chatService.removeClientSession(appId, agentId, ClientIdentity.required(clientId), sessionId);
 
         return Response.<Boolean>builder()
                 .code(ResponseCode.SUCCESS.getCode())
@@ -287,7 +297,7 @@ public class AgentServiceController implements IAgentService {
         Boolean isStreamChat = sshChatReqDTO.getStream();
         String appId = sshChatReqDTO.getAppId();
         String agentId = sshChatReqDTO.getAgentId();
-        String clientId = sshChatReqDTO.getClientId();
+        String clientId = ClientIdentity.required(sshChatReqDTO.getClientId());
         String modelId = sshChatReqDTO.getModelId();
         String sessionId = sshChatReqDTO.getSessionId();
         String sessionKey = sshChatReqDTO.getSessionKey();
@@ -301,7 +311,7 @@ public class AgentServiceController implements IAgentService {
             if (isStreamChat) {
                 SshChatCommandEntity chatCommandEntity =
                     getSshChatCommandEntity(files, appId, agentId, clientId, modelId,
-                        sessionId, sessionKey, workDir, texts);
+                        sessionId, sessionKey, sshChatReqDTO.getTurnId(), workDir, texts);
 
                 StreamChatResultEntity streamChatResultEntity;
 
@@ -440,6 +450,7 @@ public class AgentServiceController implements IAgentService {
         String modelId,
         String sessionId,
         String sessionKey,
+        String turnId,
         String workDir,
         List<String> texts
     ) {
@@ -489,6 +500,7 @@ public class AgentServiceController implements IAgentService {
                 .modelId(modelId)
                 .sessionId(sessionId)
                 .sessionKey(sessionKey)
+                .turnId(turnId)
                 .workDir(workDir)
                 .textList(textList)
                 .fileList(java.util.Collections.emptyList())

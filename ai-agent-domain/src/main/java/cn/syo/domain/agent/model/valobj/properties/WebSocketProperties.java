@@ -9,9 +9,6 @@ public class WebSocketProperties {
     /** WebSocket 端点路径，客户端会连 ws://host:port + 这个路径 */
     private String path = "/ws/agent";
 
-    /** 握手 token，客户端通过 ?token=xxx 传入 */
-    private String token;
-
     /** 心跳间隔（秒） */
     private int heartbeatSeconds = 25;
 

@@ -71,9 +71,11 @@ class TerminalBindingTest {
         var config = RunConfig.builder().setStreamingMode(RunConfig.StreamingMode.SSE).build();
         for (String key : List.of("A", "B", "")) {
             runner.runAsync("client", "chat", Content.fromParts(Part.fromText("hello")), config,
-                    Map.of(ToolContextKeys.LABEL_SESSION_KEY, key)).blockingSubscribe();
+                    Map.of(ToolContextKeys.LABEL_SESSION_KEY, key, ToolContextKeys.TURN_ID, "turn-" + key)).blockingSubscribe();
         }
         assertEquals(3, contexts.size());
+        assertEquals("turn-A", contexts.get(0).get(ToolContextKeys.TURN_ID));
+        assertEquals("turn-B", contexts.get(1).get(ToolContextKeys.TURN_ID));
         assertEquals("A", contexts.get(0).get(ToolContextKeys.SESSION_KEY));
         assertEquals("B", contexts.get(1).get(ToolContextKeys.SESSION_KEY));
         assertFalse(contexts.get(2).containsKey(ToolContextKeys.SESSION_KEY));

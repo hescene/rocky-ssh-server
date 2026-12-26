@@ -1,5 +1,6 @@
 package cn.syo.trigger.ws.handler.impl;
 
+import cn.syo.trigger.ws.ConnectionTickets;
 import cn.syo.domain.agent.model.valobj.AiAgentConfigTableVO;
 import cn.syo.domain.agent.model.valobj.properties.AiAgentAutoConfigProperty;
 import cn.syo.domain.agent.service.armory.ArmoryService;
@@ -42,7 +43,7 @@ public class UpdateAgentMessageHandler implements IWsMessageHandler {
                 log.error("❌ UpdateAgentMessage 为空");
                 return ;
             }
-            String clientId = updateAgentMessage.clientId();
+            String clientId = session.getAttributes().get(ConnectionTickets.CLIENT).toString();
             String model = updateAgentMessage.model();
 
             Object bean = applicationContextVisitor.getBean("RockySSH-" + clientId);

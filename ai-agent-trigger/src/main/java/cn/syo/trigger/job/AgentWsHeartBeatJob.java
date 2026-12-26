@@ -46,10 +46,13 @@ public class AgentWsHeartBeatJob {
 
         log.info("🔔 心跳 tick: clients={}", allRegisteredClients.size());
         allRegisteredClients.forEach((clientId, client) -> {
+            String socketId = client.socketId();
+            long lastSeen = client.lastSeen();
             if (client.isStale(now, idleTimeoutMs)) {
-                log.warn("⚠️ 心跳超时，关闭连接: clientId={}, lastSeen={}s 前",
-                        clientId, (now - client.lastSeen()) / 1000);
-                clientRegistry.close(clientId);
+                if (clientRegistry.closeIfStale(clientId, socketId, idleTimeoutMs)) {
+                    log.warn("⚠️ 心跳超时，关闭连接: clientId={}, socketId={}, lastSeen={}s 前",
+                            clientId, socketId, (now - lastSeen) / 1000);
+                }
                 return ;
             }
 

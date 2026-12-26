@@ -93,4 +93,3 @@ app:
 ai:
   agent:
     ws:
-      token: "${ROCKY_WS_TOKEN}"

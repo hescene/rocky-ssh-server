@@ -1,5 +1,6 @@
 package cn.syo.trigger.ws.handler.impl;
 
+import cn.syo.trigger.ws.ConnectionTickets;
 import cn.syo.domain.agent.service.IChatService;
 import cn.syo.domain.common.ApplicationContextVisitor;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
@@ -45,7 +46,7 @@ public class UserMessageHandler implements IWsMessageHandler {
             // 在线程池中起服务，不阻碍WebSocket线程
             threadPoolExecutor.execute(() -> {
                 // TODO这里在每个client空间里启动对应的Runner进行
-                Runner runner = (Runner) applicationContextVisitor.getBean("RockySSH-" + userMessage.clientId());
+                Runner runner = (Runner) applicationContextVisitor.getBean("RockySSH-" + session.getAttributes().get(ConnectionTickets.CLIENT).toString());
                 
             });
 
