@@ -42,6 +42,7 @@ public class SshChatServiceAdapter implements ISshChatServiceAdapter {
                 .agentId(sshChatCommandEntity.getAgentId() + "-" + sshChatCommandEntity.getModelId())
                 .sessionId(sshChatCommandEntity.getSessionId())
                 .sessionKey(sshChatCommandEntity.getSessionKey())
+                .turnId(sshChatCommandEntity.getTurnId())
                 .clientId(sshChatCommandEntity.getClientId())
                 .workDir(sshChatCommandEntity.getWorkDir())
                 .textList(sshChatCommandEntity.getTextList())

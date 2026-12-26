@@ -43,12 +43,8 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-        // 先反查 clientId，detach 之后映射就没了
-        String clientId = clientRegistry.clientIdOfSocket(session.getId()).orElse(null);
         clientRegistry.detach(session.getId());
-        if (clientId != null) {
-            pendingToolCallRegistry.failAllForClient(clientId, "client_offline");
-        }
+        pendingToolCallRegistry.failAllForSocket(session.getId(), "client_offline");
         log.info("🔔 WS 连接关闭: id={}, status={}", session.getId(), status);
     }
 

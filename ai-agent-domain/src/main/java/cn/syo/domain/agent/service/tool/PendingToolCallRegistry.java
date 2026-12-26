@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentMap;
 @Component
 public class PendingToolCallRegistry {
 
-    public record PendingCall(String callId, String clientId, String sessionId,
+    public record PendingCall(String callId, String clientId, String sessionId, String socketId,
                               CompletableFuture<ToolResultMessage> future) {
     }
 
@@ -26,28 +26,32 @@ public class PendingToolCallRegistry {
 
     public CompletableFuture<ToolResultMessage> register(String callId, String clientId, String sessionId) {
         CompletableFuture<ToolResultMessage> future = new CompletableFuture<>();
-        calls.put(callId, new PendingCall(callId, clientId, sessionId, future));
+        calls.put(callId, new PendingCall(callId, clientId, sessionId, null, future));
         return future;
     }
 
-    /** 客户端回传结果：找不到说明已超时/已取消，返回 false */
-    public boolean complete(String callId, ToolResultMessage result) {
-        PendingCall call = calls.remove(callId);
-        if (call == null) {
-            return false;
-        }
-        return call.future().complete(result);
+    /** 在连接注册表的发送锁内固定本次调用的接收连接。 */
+    public boolean bindSocket(String callId, String clientId, String socketId) {
+        PendingCall call = calls.get(callId);
+        return call != null && call.socketId() == null && call.clientId().equals(clientId)
+                && calls.replace(callId, call, new PendingCall(callId, clientId, call.sessionId(), socketId, call.future()));
+    }
+
+    public boolean complete(String clientId, String socketId, ToolResultMessage result) {
+        PendingCall call = calls.get(result.callId());
+        return call != null && call.clientId().equals(clientId) && socketId.equals(call.socketId())
+                && calls.remove(result.callId(), call) && call.future().complete(result);
     }
 
     /** 客户端断开：它名下所有待完成调用都失败 */
-    public void failAllForClient(String clientId, String code) {
+    public void failAllForSocket(String socketId, String code) {
         for (PendingCall call : new ArrayList<>(calls.values())) {
-            if (!clientId.equals(call.clientId())) {
+            if (!socketId.equals(call.socketId())) {
                 continue;
             }
             if (calls.remove(call.callId(), call)) {
                 log.info("⚠️ 客户端断开，工具调用失败: callId={}, clientId={}, code={}",
-                        call.callId(), clientId, code);
+                        call.callId(), call.clientId(), code);
                 call.future().completeExceptionally(new ToolCallFailure(code));
             }
         }

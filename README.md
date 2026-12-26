@@ -31,7 +31,6 @@ RockySSH 桌面客户端的 Java 服务端，负责用户认证、模型配置�
 | --- | --- |
 | `ROCKY_DB_PASSWORD` | MySQL 密码，默认用户名为 `root` |
 | `ROCKY_JWT_SECRET` | HTTP 登录访问令牌的签名密钥，仅服务端使用 |
-| `ROCKY_WS_TOKEN` | WebSocket 握手共享令牌，客户端须配置相同的值 |
 | `DEEPSEEK_API_KEY` | 默认 Agent 的模型凭证 |
 | `BAIDU_AI_SEARCH_API_KEY` | 百度搜索 MCP 的凭证 |
 | `ANYSEARCH_API_KEY` | AnySearch MCP 的凭证 |
@@ -57,18 +56,18 @@ curl -i http://127.0.0.1:8080/ai-agent/api/v1/user/info
 
 ## 客户端接入
 
-HTTP 接口以 `/ai-agent/api/v1` 为前缀，负责接收对话并返回模型输出。WebSocket 负责把工具调用送到持有 SSH 连接的客户端。两条通道通过同一个 `clientId` 对应到桌面端。
+HTTP 接口以 `/ai-agent/api/v1` 为前缀，负责接收对话并返回模型输出。WebSocket 负责把工具调用送到持有 SSH 连接的客户端。两条通道须使用同一登录用户和同一个 `clientId`，服务端据此对应到桌面端。`clientId` 仅允许字母、数字、下划线和连字符，长度 1 至 128。
 
 1. **登录。** 调用 `POST /auth/login`，提交 `username`、`password` 和 `clientId`。从响应的 `data.accessToken` 读取访问令牌，在受保护的 HTTP 请求中携带 `Authorization: Bearer <accessToken>`。
 2. **配置并选择模型。** 桌面端通过 `POST /update_client_agent_config` 配置模型服务，再通过 `PUT /client_select_agent_model` 选择模型并注册动态 Runner。确认选择接口返回 `data: true`。默认 `appId` 和 `agentId` 均为 `RockySSHAgent`。
-3. **连接工具通道。** 桌面端连接 `/ws/agent?token=<ROCKY_WS_TOKEN>`，发送 `hello` 和终端列表。收到 `welcome` 后，使用 `session_update` 同步终端变化，并以 `pong` 响应 `ping`。纯文本对话可以不选终端。
-4. **发送消息。** 首轮传 `sessionId: null`，后续使用 `start` 返回的聊天 ID。每次发送时重新读取选中的终端标签页 ID，放入 `sessionKey`。同一请求重试时保留最初的目标。
+3. **连接工具通道。** 登录后携带访问令牌调用 `POST /ws_ticket?clientId=<设备标识>`，从响应的 `data` 读取票据。票据 30 秒内有效且只能握手一次，重新申请会使同一用户和设备未使用的旧票据失效。随后连接 `/ws/agent?ticket=<票据>`（不带 HTTP 接口前缀），发送 `hello` 和终端列表。收到 `welcome` 后，使用 `session_update` 同步终端变化，并以 `pong` 响应 `ping`。纯文本对话可以不选终端。
+4. **发送消息。** 首轮传 `sessionId: null`，后续使用 `start` 返回的聊天 ID。每次发送时重新读取选中的终端标签页 ID，放入 `sessionKey`，并生成唯一的 `turnId`。同一请求重试时保留最初的目标。
 
-> 当前 WebSocket 使用共享令牌，HTTP 使用登录访问令牌。共享令牌无法证明具体用户的身份。请在可信环境中联调，避免在日志、截图或检视记录中暴露带令牌的连接地址。
+> 第 19 项需要同步更新双端。重连须重新申请票据。每轮 stream_chat 请求携带唯一 turnId，客户端仅接受匹配该轮次和终端的命令。同一设备有多条连接时，以较晚签发的票据为准，旧票据迟到的 `hello` 会被拒绝。取消请求后，本轮待审批和排队中的命令不再执行，运行中的命令会收到 Ctrl-C。票据与连接保存在单实例内存中。请在可信环境中联调，避免在日志、截图或检视记录中暴露带令牌的连接地址。
 
 ### 流式请求示例
 
-下面示例假设桌面端已为 `desktop-01` 注册模型 `deepseek-flash`，且 `ACCESS_TOKEN` 已保存在当前终端环境中。实际调用时替换为已注册的客户端和模型。示例使用 `sessionKey: null`，可以先验证文本回复。
+下面示例假设桌面端已为 `desktop-01` 注册模型 `deepseek-flash`，且 `ACCESS_TOKEN` 已保存在当前终端环境中。实际调用时替换为已注册的客户端和模型。示例使用 `sessionKey: null`，可以先验证文本回复。`turnId` 由 `uuidgen` 在每次执行时生成，不要在多次请求间复用。
 
 ```bash
 curl -N 'http://127.0.0.1:8080/ai-agent/api/v1/stream_chat' \
@@ -82,6 +81,7 @@ curl -N 'http://127.0.0.1:8080/ai-agent/api/v1/stream_chat' \
     "modelId": "deepseek-flash",
     "sessionId": null,
     "sessionKey": null,
+    "turnId": "'"$(uuidgen)"'",
     "stream": true,
     "texts": ["请用一句话解释 SSH 的作用，无需执行命令。"],
     "files": []
@@ -109,6 +109,7 @@ data: {"type":"done","data":{"finishReason":"stop"}}
 | `clientId` | 桌面客户端 | 将 HTTP 请求与 WebSocket 连接关联 |
 | `sessionId` | ADK 聊天会话 | 多轮对话复用历史 |
 | `invocationId` | 本轮 ADK 运行 | 从用户事件中定位本轮终端 |
+| `turnId` | 客户端发起的一次流式请求 | 随 `tool_call` 回传，桌面端据此核对本轮的终端、审批策略和取消状态 |
 | `sessionKey` | SSH 标签页 | 桌面端据此找到本机 PTY |
 | `callId` | 一次工具调用 | 将 `tool_result` 与发出的 `tool_call` 配对 |
 
@@ -141,7 +142,7 @@ sequenceDiagram
 3. [MySpringAI](ai-agent-domain/src/main/java/cn/syo/domain/agent/service/armory/matter/patch/MySpringAI.java) 将目标写入 Spring AI 的 `ToolContext`。本轮未选终端时清除旧值。
 4. [RemoteTerminalToolService](ai-agent-domain/src/main/java/cn/syo/domain/agent/service/armory/matter/mcp/server/RemoteTerminalToolService.java) 在目标缺失时返回 `session_unavailable`。有目标时通过 WebSocket 下发 `tool_call`，由桌面端校验终端、审批并执行。
 
-旧版客户端如果未发送 `sessionKey`，仍可进行文本对话，远程命令会因缺少目标被拒绝。联调时应使用支持终端绑定的客户端。
+旧版客户端如果未发送 `sessionKey` 或 `turnId`，仍可进行文本对话，远程命令会返回 `session_unavailable`。联调时应使用支持终端绑定和轮次校验的客户端。
 
 ## 接口速查
 
@@ -154,7 +155,8 @@ sequenceDiagram
 | Agent 发现 | `GET /query_all_agent_app_info`、`GET /query_app_agent_info` | 后者传 `agentAppId` |
 | 客户端模型 | `POST /update_client_agent_config`、`GET /get_client_agent_models`、`PUT /client_select_agent_model` | 访问令牌可选，提供时会校验 |
 | 客户端能力 | `GET /get_client_agent_capabilities`、`POST /update_client_agent_capabilities` | 查询或保存工具、MCP 和 Skill 配置 |
-| 聊天与会话 | `POST /stream_chat`、`POST /query_client_session`、`DELETE /remove_client_session` | 流式聊天需传 `stream: true` |
+| 工具通道票据 | `POST /ws_ticket` | 需要登录，查询参数传 `clientId`，`data` 为 30 秒一次性票据 |
+| 聊天与会话 | `POST /stream_chat`、`POST /query_client_session`、`DELETE /remove_client_session` | 流式聊天需传 `stream: true`，执行远程命令还需传 `sessionKey` 和唯一的 `turnId` |
 | 文件与目录 | `POST /upload_file`、`GET /query_directories` | 文件上传使用 `multipart/form-data`，目录查询针对服务端文件系统 |
 
 ## 验证与排查
@@ -184,11 +186,11 @@ mvn -pl ai-agent-domain -am test \
 
 | 现象 | 检查方法 |
 | --- | --- |
-| HTTP 返回 `401` | 检查 `Authorization` 中的访问令牌及有效期。WebSocket 共享令牌不能代替登录令牌。 |
-| 模型选择返回 `false` 或提示 Runner 未注册 | 核对 `clientId`、`modelId` 和配置更新时的登录状态。当前版本在已登录更新配置时会拼接用户 ID，选择模型时按传入的客户端 ID 查询，两个键可能不一致。 |
+| HTTP 返回 `401` | 检查 `Authorization` 中的访问令牌及有效期。旧版共享令牌已停用。 |
+| 模型选择返回 `false` 或提示 Runner 未注册 | 核对 `clientId`、`modelId` 和登录状态。更新配置、选择模型和聊天使用同一套身份规则，登录后按用户与 `clientId` 隔离，未登录时使用独立的访客身份。聊天必须登录，未登录时保存的配置不会带入登录后的身份，登录或切换用户后需重新配置并选择模型。 |
 | `Session not found` | 服务端在内存中保存 ADK 会话和客户端模型配置。服务重启后重新配置模型并使用 `sessionId: null` 创建新会话。 |
-| `client_offline` 或工具超时 | 检查握手令牌、`hello` 和 `welcome`、客户端 ID 及心跳。默认心跳间隔 25 秒，空闲超时 60 秒，工具默认等待 180 秒。 |
-| `session_unavailable` | 核对发送请求时的 `sessionKey` 与客户端最新终端列表。若原连接已关闭，请选择有效终端后重新发送消息。 |
+| `client_offline` 或工具超时 | 检查一次性票据、`hello` 和 `welcome`、客户端 ID 及心跳。默认心跳间隔 25 秒，空闲超时 60 秒，工具默认等待 180 秒。 |
+| `session_unavailable` | 确认请求携带了 `sessionKey` 和 `turnId`，且本轮未结束或取消。再核对 `sessionKey` 与客户端最新终端列表。若原连接已关闭，请选择有效终端后重新发送消息。 |
 
 ## 源码导航
 

@@ -331,6 +331,9 @@ public class MySpringAI extends BaseLlm {
         if (sessionId != null) {
             toolContext.put(ToolContextKeys.SESSION_ID, sessionId);
         }
+        toolContext.remove(ToolContextKeys.TURN_ID);
+        String turnId = labelOf(llmRequest, ToolContextKeys.TURN_ID);
+        if (turnId != null) toolContext.put(ToolContextKeys.TURN_ID, turnId);
         String sessionKey = labelOf(llmRequest, ToolContextKeys.LABEL_SESSION_KEY);
         if (sessionKey != null) {
             toolContext.put(ToolContextKeys.SESSION_KEY, sessionKey);

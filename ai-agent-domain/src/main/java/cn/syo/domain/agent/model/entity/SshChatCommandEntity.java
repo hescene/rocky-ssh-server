@@ -25,6 +25,7 @@ public class SshChatCommandEntity {
 
     // 本轮 SSH 终端标识，与 ADK 的 sessionId 独立
     private String sessionKey;
+    private String turnId;
 
     // 客户端Id
     private String clientId;

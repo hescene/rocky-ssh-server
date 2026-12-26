@@ -1,5 +1,6 @@
 package cn.syo.trigger.ws.handler.impl;
 
+import cn.syo.trigger.ws.ConnectionTickets;
 import cn.syo.domain.agent.model.valobj.properties.WebSocketProperties;
 import cn.syo.trigger.ws.handler.IWsMessageHandler;
 import cn.syo.trigger.ws.registry.ClientRegistry;
@@ -36,16 +37,20 @@ public class HelloMessageHandler implements IWsMessageHandler {
             return ;
         }
 
-        clientRegistry.bind(helloMessage.clientId(), session, helloMessage.sessions());
+        String client = (String) session.getAttributes().get(ConnectionTickets.CLIENT);
+        Long order = (Long) session.getAttributes().get(ConnectionTickets.ORDER);
+        if (client == null || order == null || helloMessage.sessions() == null) return;
+        // 绑定失败时不能继续：welcome 按 clientId 发送，会误发给现有的新连接
+        if (!clientRegistry.bind(client, session, order, helloMessage.sessions())) return;
 
         int sessionCount = helloMessage.sessions() == null ? 0 : helloMessage.sessions().size();
         log.info("hello: clientId={}, protocol={}, sessions={}",
-                helloMessage.clientId(), helloMessage.protocolVersion(), sessionCount);
+                client, helloMessage.protocolVersion(), sessionCount);
 
         // 走注册表发，确保用的是装饰后的 session
-        if (!clientRegistry.send(helloMessage.clientId(), new WelcomeMessage("rocky-ssh-server/1.0",
+        if (!clientRegistry.send(client, new WelcomeMessage("rocky-ssh-server/1.0",
                 webSocketProperties.getHeartbeatSeconds()))) {
-            log.warn("welcome 发送失败: clientId={}", helloMessage.clientId());
+            log.warn("welcome 发送失败: clientId={}", client);
         }
     }
 }

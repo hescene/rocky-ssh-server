@@ -23,6 +23,8 @@ public class ClientSession {
      * socketId（一个客户端Id和内部的socketId一一对应）
      */
     private volatile String socketId;
+    /** 当前连接所用票据的签发顺序 */
+    private volatile long ticketOrder;
     /**
      * clientId对应的远程连接会话信息，<sessionkey, sessions>
      */
@@ -39,13 +41,15 @@ public class ClientSession {
     /**
      * client新建socket连接
      * @param newSocketId 新socket连接
+     * @param newOrder 新连接票据的签发顺序
      * @param newSessions 新远程连接信息列表
      * @return 旧连接socketId
      */
-    synchronized String bind(String newSocketId, Map<String, SessionMetaMessage> newSessions) {
+    synchronized String bind(String newSocketId, long newOrder, Map<String, SessionMetaMessage> newSessions) {
         // 防止同一个client同时发起hello导致并发修改错误
         String oldSocketId = this.socketId;
         this.socketId = newSocketId;
+        this.ticketOrder = newOrder;
         this.sessions = newSessions;
         this.lastSeen = System.currentTimeMillis();
         return oldSocketId;
@@ -92,6 +96,7 @@ public class ClientSession {
     // 怕注解影响并发自己写getter方法
     public String clientId() { return clientId; }
     public String socketId() { return socketId; }
+    long ticketOrder() { return ticketOrder; }
     public Map<String, SessionMetaMessage> sessions() { return sessions; }
     public long lastSeen() { return lastSeen; }
 }

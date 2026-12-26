@@ -40,6 +40,8 @@ public class SshChatReqDTO {
      * sessionKey（指的是SSH会话）
      */
     String sessionKey;
+    /** 客户端为每次请求生成，回传以核对本地审批策略。 */
+    String turnId;
 
     /**
      * modelId

@@ -21,6 +21,8 @@ public final class ToolContextKeys {
     public static final String SESSION_KEY = "sessionKey";
     public static final String LABEL_SESSION_KEY = "ai.agent.sessionKey";
 
+    public static final String TURN_ID = "ai.agent.turnId";
+
     private ToolContextKeys() {
     }
 }

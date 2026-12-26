@@ -221,6 +221,9 @@ public class ChatService implements IChatService {
             throw new RuntimeException("❌ 聊天失败, 失败原因: 未注册" + appId + "-" +  agentId);
         }
 
+        if (clientSessionsRepository.getClientSession(userId, sessionId) == null) {
+            throw new IllegalArgumentException("Session not found");
+        }
         workspaceRegistry.set(sessionId, chatCommandEntity.getWorkDir());
 
         List<Part> parts = new ArrayList<>();
@@ -307,6 +310,9 @@ public class ChatService implements IChatService {
         }
 
         // 3. 设置session的工作空间
+        if (clientSessionsRepository.getClientSession(clientId, sessionId) == null) {
+            throw new IllegalArgumentException("Session not found");
+        }
         workspaceRegistry.set(sessionId, chatCommandEntity.getWorkDir());
 
         // 4. 获取用户的消息
@@ -343,7 +349,8 @@ public class ChatService implements IChatService {
         // 6. ADK 把 stateDelta 记录在此次调用的 user 事件上，不能从共享会话状态读取上一次的终端。
         String targetSessionKey = chatCommandEntity.getSessionKey();
         Map<String, Object> turn = Map.of(ToolContextKeys.LABEL_SESSION_KEY,
-                targetSessionKey == null ? "" : targetSessionKey.trim());
+                targetSessionKey == null ? "" : targetSessionKey.trim(),
+                ToolContextKeys.TURN_ID, java.util.Objects.toString(chatCommandEntity.getTurnId(), ""));
 
         // 7. 返回流式事件
         Flowable<Event> events = withTurnTracking(runner, sessionId, () ->

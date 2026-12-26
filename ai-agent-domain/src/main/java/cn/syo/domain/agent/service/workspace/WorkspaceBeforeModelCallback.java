@@ -41,6 +41,10 @@ public class WorkspaceBeforeModelCallback implements Callbacks.BeforeModelCallba
         terminalForTurn(callbackContext.events(), callbackContext.invocationId())
                 .ifPresent(target -> labels.put(ToolContextKeys.LABEL_SESSION_KEY, target));
 
+        labels.remove(ToolContextKeys.TURN_ID);
+        valueForTurn(callbackContext.events(), callbackContext.invocationId(), ToolContextKeys.TURN_ID)
+                .ifPresent(id -> labels.put(ToolContextKeys.TURN_ID, id));
+
         // userId 就是 clientId（ChatService 用 clientId 作为 ADK userId），透传给工具层
         if (callbackContext.userId() != null) {
             labels.put(ToolContextKeys.LABEL_CLIENT_ID, callbackContext.userId());
@@ -54,10 +58,14 @@ public class WorkspaceBeforeModelCallback implements Callbacks.BeforeModelCallba
     }
 
     static Optional<String> terminalForTurn(List<Event> events, String invocationId) {
+        return valueForTurn(events, invocationId, ToolContextKeys.LABEL_SESSION_KEY);
+    }
+
+    private static Optional<String> valueForTurn(List<Event> events, String invocationId, String field) {
         for (int i = events.size() - 1; i >= 0; i--) {
             Event event = events.get(i);
             if ("user".equals(event.author()) && event.invocationId().equals(invocationId)) {
-                Object value = event.actions().stateDelta().get(ToolContextKeys.LABEL_SESSION_KEY);
+                Object value = event.actions().stateDelta().get(field);
                 return value instanceof String key && !key.isBlank() ? Optional.of(key) : Optional.empty();
             }
         }

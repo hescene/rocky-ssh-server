@@ -1,5 +1,6 @@
 package cn.syo.trigger.http.controller;
 
+import cn.syo.trigger.ws.ClientIdentity;
 import cn.syo.api.IClientConfigService;
 import cn.syo.api.model.ClientAgentCapabilitiesDTO;
 import cn.syo.api.model.req.ClientAgentConfigUpdateReqDTO;
@@ -15,7 +16,6 @@ import cn.syo.domain.client.model.entity.ClientAgentCapabilitiesEntity;
 import cn.syo.domain.client.model.entity.ClientAgentConfigEntity;
 import cn.syo.domain.client.service.config.IClientConfigManager;
 import cn.syo.domain.common.ApplicationContextVisitor;
-import cn.syo.domain.common.CommonTools;
 import cn.syo.domain.common.DeepCopyUtil;
 import cn.syo.domain.user.context.AuthContext;
 import cn.syo.types.enums.ResponseCode;
@@ -27,7 +27,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 
 import static cn.syo.types.exception.ExceptionCause.INVALID_VALUE_ERROR;
@@ -71,9 +70,7 @@ public class ClientConfigServiceController implements IClientConfigService {
             String clientId = clientAgentConfigUpdateReqDTO.getClientId();
 
             // 2. 替换client id
-            if (!Objects.equals(userId, null)) {
-                clientAgentConfigUpdateReqDTO.setClientId(CommonTools.join(clientId, userId.toString()));
-            }
+            clientAgentConfigUpdateReqDTO.setClientId(ClientIdentity.key(clientId, userId));
 
             // 3. 更新客户端配置
             ClientAgentConfigDTO clientAgentConfigDTO = ClientAgentConfigDTO.builder()
@@ -105,7 +102,7 @@ public class ClientConfigServiceController implements IClientConfigService {
     @Override
     @RequestMapping(value = "get_client_agent_models", method = RequestMethod.GET)
     public Response<ClientAgentConfigRespVO> getClientAgentModels(@RequestParam String clientId) {
-        ClientAgentModelsDTO clientAgentModels = clientConfigManager.getClientAgentModels(clientId);
+        ClientAgentModelsDTO clientAgentModels = clientConfigManager.getClientAgentModels(ClientIdentity.key(clientId, AuthContext.userId()));
 
         if (clientAgentModels != null) {
             ClientAgentConfigRespVO resp = ClientAgentConfigRespVO.builder()
@@ -130,7 +127,7 @@ public class ClientConfigServiceController implements IClientConfigService {
     @Override
     @RequestMapping(value = "client_select_agent_model", method = RequestMethod.PUT)
     public Response<Boolean> clientSelectAgentModel(@RequestParam String appId, @RequestParam String clientId, @RequestParam String model) {
-        // 1. 查询model是否合法 // TODO
+        clientId = ClientIdentity.key(clientId, AuthContext.userId());
 
         // 2. 先更新默认模型
         boolean result = clientConfigManager.updateClientAgentDefaultModel(clientId, model);
@@ -166,7 +163,7 @@ public class ClientConfigServiceController implements IClientConfigService {
         if (applicationContextVisitor.getBean(targetRegisteredBeanName) == null) {
 
             // appId变为 -> {DYN - appId - clientId}
-            dynamicAiAgentConfigTable.getAgentApp().setId("DYN-" + originalAgentId + "-" + clientId);
+            dynamicAiAgentConfigTable.getAgentApp().setId("DYN-" + originalAppId + "-" + clientId);
 
             // 访问端点更新 // TODO需要判断Anthropic
             ClientAgentConfigEntity clientAgentConfig = clientConfigManager.getClientAgentConfig(clientId);
@@ -202,10 +199,7 @@ public class ClientConfigServiceController implements IClientConfigService {
     public Response<ClientAgentCapabilitiesDTO> updateClientAgentCapabilities(@RequestBody ClientAgentCapabilitiesDTO capabilities) {
         try {
             validateCapabilities(capabilities);
-            Long userId = AuthContext.userId();
-            if (!Objects.equals(userId, null)) {
-                capabilities.setClientId(CommonTools.join(capabilities.getClientId(), userId.toString()));
-            }
+            capabilities.setClientId(ClientIdentity.required(capabilities.getClientId()));
             clientConfigManager.updateClientAgentCapabilities(capabilities.getClientId(), toCapabilitiesEntity(capabilities));
             return Response.ok(capabilities);
         } catch (AppException e) {
@@ -220,10 +214,7 @@ public class ClientConfigServiceController implements IClientConfigService {
     @RequestMapping(value = "get_client_agent_capabilities", method = RequestMethod.GET)
     public Response<ClientAgentCapabilitiesDTO> getClientAgentCapabilities(@RequestParam String clientId) {
         try {
-            Long userId = AuthContext.userId();
-            String effectiveClientId = Objects.equals(userId, null)
-                    ? clientId
-                    : CommonTools.join(clientId, userId.toString());
+            String effectiveClientId = ClientIdentity.required(clientId);
             ClientAgentCapabilitiesEntity entity = clientConfigManager.getClientAgentCapabilities(effectiveClientId);
             return Response.ok(toCapabilitiesDTO(effectiveClientId, entity));
         } catch (Exception e) {
