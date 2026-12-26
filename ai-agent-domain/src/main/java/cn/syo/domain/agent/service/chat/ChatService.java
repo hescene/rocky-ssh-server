@@ -364,19 +364,26 @@ public class ChatService implements IChatService {
     }
 
     /**
-     * 包装一轮执行：开始前记录基线，出错回滚，结束清理。
+     * 包装一轮执行：开始前记录基线，正常完成收尾，出错或取消（停止/断开 SSE）回滚未完成轮次。
      */
     private Flowable<Event> withTurnTracking(Runner runner,
                                              String sessionId,
                                              java.util.function.Supplier<Flowable<Event>> source) {
-        DropPartialSessionService tracker = asTracker(runner);
+        return withTurnTracking(asTracker(runner), sessionId, source);
+    }
+
+    static Flowable<Event> withTurnTracking(DropPartialSessionService tracker,
+                                            String sessionId,
+                                            java.util.function.Supplier<Flowable<Event>> source) {
         if (tracker == null) {
             return Flowable.defer(source::get);
         }
         return Flowable.defer(() -> {
             tracker.beginTurn(sessionId);
             return source.get()
+                    .doOnComplete(() -> tracker.endTurn(sessionId))
                     .doOnError(error -> tracker.rollbackTurn(sessionId))
+                    .doOnCancel(() -> tracker.rollbackTurn(sessionId))
                     .doFinally(() -> tracker.endTurn(sessionId));
         });
     }

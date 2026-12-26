@@ -354,6 +354,12 @@ public class AgentServiceController implements IAgentService {
                                             "content", extractVisibleText(e),
                                             "author", e.author() == null ? "" : e.author()))),
                                     err -> {
+                                        if (err instanceof UncheckedIOException) {
+                                            log.info("⏹ 客户端已断开 SSE 连接: sessionId={}", adkSessionId);
+                                            toolCallCanceller.cancelBySession(adkSessionId);
+                                            sseEmitter.complete();
+                                            return;
+                                        }
                                         log.error("❌ 流式对话失败", err);
                                         completeWithErrorEvent(sseEmitter, err);
                                     },

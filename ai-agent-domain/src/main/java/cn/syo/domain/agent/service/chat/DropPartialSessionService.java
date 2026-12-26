@@ -49,37 +49,48 @@ public class DropPartialSessionService implements BaseSessionService {
         turns.remove(sessionId);
     }
 
-    /** 一轮失败时调用：把真实会话截断回本轮开始前的状态 */
+    /** 一轮失败或被取消时调用：把真实会话截断回本轮开始前的状态 */
     public void rollbackTurn(String sessionId) {
         TurnState state = turns.remove(sessionId);
-        if (state == null || state.session == null || state.baseline < 0) {
+        if (state == null) {
             return;
         }
-        try {
-            List<Event> events = state.session.events();
-            if (events.size() > state.baseline) {
-                int removed = events.size() - state.baseline;
-                events.subList(state.baseline, events.size()).clear();
-                log.warn("♻️ 已回滚失败轮次: session={}, 移除事件数={}", sessionId, removed);
+        synchronized (state) {
+            state.rolledBack = true;
+            if (state.session == null || state.baseline < 0) {
+                return;
             }
-        } catch (Exception e) {
-            log.warn("⚠️ 回滚失败轮次异常: {}", e.getMessage());
+            try {
+                List<Event> events = state.session.events();
+                if (events.size() > state.baseline) {
+                    int removed = events.size() - state.baseline;
+                    events.subList(state.baseline, events.size()).clear();
+                    log.warn("♻️ 已回滚未完成轮次: session={}, 移除事件数={}", sessionId, removed);
+                }
+            } catch (Exception e) {
+                log.warn("⚠️ 回滚未完成轮次异常: {}", e.getMessage());
+            }
         }
     }
 
     @Override
     public Single<Event> appendEvent(Session session, Event event) {
+        if (event.partial().orElse(false)) {
+            return Single.just(event);
+        }
         // 记录本轮写入的真实 Session 对象和起始位置（ADK 会把传入的 session 存回服务）
         TurnState state = turns.get(session.id());
         if (state != null) {
-            state.session = session;
-            if (state.baseline < 0) {
-                state.baseline = session.events().size();
+            synchronized (state) {
+                if (state.rolledBack) {
+                    return Single.just(event);
+                }
+                state.session = session;
+                if (state.baseline < 0) {
+                    state.baseline = session.events().size();
+                }
+                return delegate.appendEvent(session, event);
             }
-        }
-
-        if (event.partial().orElse(false)) {
-            return Single.just(event);
         }
         return delegate.appendEvent(session, event);
     }
@@ -87,6 +98,7 @@ public class DropPartialSessionService implements BaseSessionService {
     private static final class TurnState {
         private Session session;
         private int baseline = -1;
+        private boolean rolledBack;
     }
 
     @Override
