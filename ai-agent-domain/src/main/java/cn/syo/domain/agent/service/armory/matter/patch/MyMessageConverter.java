@@ -5,6 +5,7 @@ import com.google.adk.models.LlmRequest;
 import com.google.adk.models.springai.MessageConverter;
 import com.google.genai.types.Content;
 import com.google.genai.types.Part;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.content.Media;
 import org.springframework.util.MimeType;
@@ -25,7 +26,7 @@ public class MyMessageConverter extends MessageConverter {
     }
 
     @Override
-    public Prompt toLlmPrompt(LlmRequest llmRequest) {
+    public Prompt toLlmPrompt(LlmRequest llmRequest, ChatOptions modelDefaultOptions) {
 
         List<Media> mediaList = new ArrayList<>();
         for (Content content : llmRequest.contents()) {
@@ -65,8 +66,10 @@ public class MyMessageConverter extends MessageConverter {
             }
         }
 
-        Prompt llmPrompt = super.toLlmPrompt(llmRequest);
-        llmPrompt.getUserMessage().getMedia().addAll(mediaList);
+        Prompt llmPrompt = super.toLlmPrompt(llmRequest, modelDefaultOptions);
+        if (!mediaList.isEmpty()) {
+            llmPrompt.getUserMessage().getMedia().addAll(mediaList);
+        }
 
         return llmPrompt;
     }

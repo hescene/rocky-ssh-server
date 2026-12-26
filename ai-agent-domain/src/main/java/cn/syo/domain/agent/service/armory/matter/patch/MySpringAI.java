@@ -17,8 +17,10 @@ import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.Part;
 import io.reactivex.rxjava3.core.BackpressureStrategy;
 import io.reactivex.rxjava3.core.Flowable;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.StreamingChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -28,6 +30,8 @@ import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -39,6 +43,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * @date 2026-10-22 14:55
  */
 public class MySpringAI extends BaseLlm {
+
+    private static final String REASONING_CONTENT_KEY = "reasoningContent";
 
     private final ChatModel chatModel;
     private final StreamingChatModel streamingChatModel;
@@ -203,7 +209,9 @@ public class MySpringAI extends BaseLlm {
                         Prompt prompt = toPrompt(llmRequest);
                         observabilityHandler.logRequest(prompt.toString(), model());
 
+                        StringBuilder reasoningAccumulator = new StringBuilder();
                         StringBuilder textAccumulator = new StringBuilder();
+                        Map<String, String> seenReasoning = new HashMap<>();
                         AtomicReference<String> finishReason = new AtomicReference<>();
 
                         Flux<ChatResponse> responseFlux = streamingChatModel.stream(prompt);
@@ -229,8 +237,9 @@ public class MySpringAI extends BaseLlm {
                                                     }
                                                 }
 
+                                                ChatResponse deltaResponse = reasoningDelta(chatResponse, seenReasoning);
                                                 LlmResponse llmResponse =
-                                                        messageConverter.toLlmResponse(chatResponse, true);
+                                                        messageConverter.toLlmResponse(deltaResponse, true);
 
                                                 boolean toolPart = llmResponse.content()
                                                         .flatMap(Content::parts)
@@ -239,15 +248,28 @@ public class MySpringAI extends BaseLlm {
                                                                         || part.functionResponse().isPresent()))
                                                         .orElse(false);
 
+                                                boolean hasParts = llmResponse.content()
+                                                        .flatMap(Content::parts)
+                                                        .map(parts -> !parts.isEmpty())
+                                                        .orElse(false);
+
                                                 if (!toolPart) {
                                                     llmResponse.content()
                                                             .flatMap(Content::parts)
                                                             .ifPresent(parts -> parts.forEach(part ->
-                                                                    part.text().ifPresent(textAccumulator::append)));
+                                                                    part.text().ifPresent(text -> {
+                                                                        if (Boolean.TRUE.equals(part.thought().orElse(false))) {
+                                                                            reasoningAccumulator.append(text);
+                                                                        } else {
+                                                                            textAccumulator.append(text);
+                                                                        }
+                                                                    })));
                                                 }
 
-                                                // 文本片段一律标记为 partial，最终结果由聚合事件代表
-                                                emitter.onNext(llmResponse.toBuilder().partial(!toolPart).build());
+                                                if (toolPart || hasParts) {
+                                                    // 文本片段一律标记为 partial，最终结果由聚合事件代表
+                                                    emitter.onNext(llmResponse.toBuilder().partial(!toolPart).build());
+                                                }
                                             } catch (Exception e) {
                                                 observabilityHandler.recordError(context, e);
                                                 SpringAIErrorMapper.MappedError mappedError =
@@ -264,12 +286,22 @@ public class MySpringAI extends BaseLlm {
                                                     new RuntimeException(mappedError.getNormalizedMessage(), error));
                                         },
                                         () -> {
-                                            // 聚合完整文本作为本轮最终响应，ADK 据此写入 outputKey 等状态
+                                            // 聚合完整文本与思考链作为本轮最终响应，ADK 据此写入 outputKey 等状态
+                                            List<Part> finalParts = new ArrayList<>();
+                                            if (reasoningAccumulator.length() > 0) {
+                                                finalParts.add(Part.builder()
+                                                        .text(reasoningAccumulator.toString())
+                                                        .thought(true)
+                                                        .build());
+                                            }
                                             if (textAccumulator.length() > 0) {
+                                                finalParts.add(Part.fromText(textAccumulator.toString()));
+                                            }
+                                            if (!finalParts.isEmpty()) {
                                                 LlmResponse.Builder finalResponse = LlmResponse.builder()
                                                         .content(Content.builder()
                                                                 .role("model")
-                                                                .parts(Part.fromText(textAccumulator.toString()))
+                                                                .parts(finalParts)
                                                                 .build())
                                                         .partial(false)
                                                         .turnComplete(true);
@@ -292,10 +324,11 @@ public class MySpringAI extends BaseLlm {
     }
 
     /**
-     * 保留 ADK 生成的运行时 options，并把当前会话的工作目录与终端目标放进 ToolContext（Spring AI 2.0 不可变 mutate 模式）
+     * 保留模型默认 options 与 ADK 生成的运行时 options，并把当前会话的工作目录与终端目标放进 ToolContext（Spring AI 2.0 不可变 mutate 模式）
      */
     private Prompt toPrompt(LlmRequest llmRequest) {
-        Prompt prompt = messageConverter.toLlmPrompt(llmRequest);
+        ChatOptions defaultOptions = resolveDefaultOptions();
+        Prompt prompt = messageConverter.toLlmPrompt(llmRequest, defaultOptions);
         ChatOptions sourceOptions = prompt.getOptions();
 
         OpenAiChatOptions.Builder optionsBuilder;
@@ -305,20 +338,31 @@ public class MySpringAI extends BaseLlm {
             if (openAiOptions.getToolContext() != null) {
                 toolContext.putAll(openAiOptions.getToolContext());
             }
-        } else if (sourceOptions instanceof ToolCallingChatOptions toolCallingChatOptions) {
-            optionsBuilder = OpenAiChatOptions.builder();
-            optionsBuilder.combineWith(toolCallingChatOptions.mutate());
-            if (toolCallingChatOptions.getToolCallbacks() != null) {
-                optionsBuilder.toolCallbacks(new ArrayList<>(toolCallingChatOptions.getToolCallbacks()));
-            }
-            if (toolCallingChatOptions.getToolContext() != null) {
-                toolContext.putAll(toolCallingChatOptions.getToolContext());
-            }
-        } else if (sourceOptions != null) {
-            optionsBuilder = OpenAiChatOptions.builder();
-            optionsBuilder.combineWith(sourceOptions.mutate());
         } else {
-            optionsBuilder = OpenAiChatOptions.builder();
+            if (defaultOptions instanceof OpenAiChatOptions defaultOpenAiOptions) {
+                optionsBuilder = defaultOpenAiOptions.mutate();
+                if (defaultOpenAiOptions.getToolContext() != null) {
+                    toolContext.putAll(defaultOpenAiOptions.getToolContext());
+                }
+            } else {
+                optionsBuilder = OpenAiChatOptions.builder();
+                if (defaultOptions != null) {
+                    optionsBuilder.combineWith(defaultOptions.mutate());
+                    if (defaultOptions instanceof ToolCallingChatOptions defaultToolOptions
+                            && defaultToolOptions.getToolContext() != null) {
+                        toolContext.putAll(defaultToolOptions.getToolContext());
+                    }
+                }
+            }
+
+            if (sourceOptions instanceof ToolCallingChatOptions toolCallingChatOptions) {
+                optionsBuilder.combineWith(toolCallingChatOptions.mutate());
+                if (toolCallingChatOptions.getToolContext() != null) {
+                    toolContext.putAll(toolCallingChatOptions.getToolContext());
+                }
+            } else if (sourceOptions != null) {
+                optionsBuilder.combineWith(sourceOptions.mutate());
+            }
         }
 
         toolContext.put(WorkspaceRegistry.TOOL_CONTEXT_KEY, workspaceOf(llmRequest));
@@ -342,7 +386,52 @@ public class MySpringAI extends BaseLlm {
             toolContext.remove(ToolContextKeys.SESSION_KEY);
         }
 
-        return new Prompt(prompt.getInstructions(), optionsBuilder.toolContext(toolContext).build());
+        return new Prompt(
+                prompt.getInstructions(),
+                optionsBuilder.toolContext((Map<String, Object>) null).toolContext(toolContext).build());
+    }
+
+    /**
+     * Spring AI 2.0 OpenAI 流式响应会在 metadata 中累积 reasoningContent，这里按 choice 裁剪成增量，避免重复下发和重复聚合。
+     */
+    private static ChatResponse reasoningDelta(ChatResponse response, Map<String, String> seenReasoning) {
+        if (response == null || response.getResults() == null || response.getResults().isEmpty()) {
+            return response;
+        }
+        List<Generation> generations = new ArrayList<>(response.getResults().size());
+        boolean modified = false;
+        for (Generation generation : response.getResults()) {
+            AssistantMessage message = generation.getOutput();
+            Map<String, Object> metadata = message == null ? null : message.getMetadata();
+            if (metadata != null && metadata.get(REASONING_CONTENT_KEY) instanceof String current) {
+                Object id = metadata.get("id");
+                Object index = metadata.get("index");
+                String key = (id instanceof String s ? s : "") + ":" + (index instanceof Number n ? n : 0);
+                String previous = seenReasoning.getOrDefault(key, "");
+                String delta = current.startsWith(previous) ? current.substring(previous.length()) : current;
+                seenReasoning.put(key, current);
+                Map<String, Object> properties = new LinkedHashMap<>(metadata);
+                properties.put(REASONING_CONTENT_KEY, delta);
+                generations.add(new Generation(
+                        message.mutate().properties(properties).build(),
+                        generation.getMetadata()));
+                modified = true;
+            } else {
+                generations.add(generation);
+            }
+        }
+        return modified ? new ChatResponse(generations, response.getMetadata()) : response;
+    }
+
+    private ChatOptions resolveDefaultOptions() {
+        ChatModel target = this.chatModel != null
+                ? this.chatModel
+                : (this.streamingChatModel instanceof ChatModel model ? model : null);
+        if (target == null) {
+            return null;
+        }
+        ChatOptions options = target.getOptions();
+        return options != null ? options : target.getDefaultOptions();
     }
 
     private String workspaceOf(LlmRequest llmRequest) {
