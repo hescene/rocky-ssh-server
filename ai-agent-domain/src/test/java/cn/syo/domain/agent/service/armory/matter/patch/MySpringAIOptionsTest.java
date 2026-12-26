@@ -10,10 +10,13 @@ import com.google.genai.types.Part;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.StreamingChatModel;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -22,14 +25,17 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 import reactor.core.publisher.Flux;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MySpringAIOptionsTest {
 
@@ -239,5 +245,220 @@ class MySpringAIOptionsTest {
         assertEquals(true, finalParts.get(0).thought().orElse(false));
         assertEquals("你好！", finalParts.get(1).text().orElse(""));
         assertFalse(finalParts.get(1).thought().orElse(false));
+    }
+
+    @Test
+    void executesSpringAiToolsInStreamingModeAndKeepsReasoningWithoutLeakingFunctionCall(@TempDir Path dir) {
+        AtomicReference<ToolContext> receivedToolContext = new AtomicReference<>();
+        AtomicReference<String> receivedToolInput = new AtomicReference<>();
+        ToolCallback runCommand = new ToolCallback() {
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return ToolDefinition.builder()
+                        .name("run_command")
+                        .description("run command on remote ssh")
+                        .inputSchema("{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"}}}")
+                        .build();
+            }
+
+            @Override
+            public String call(String toolInput) {
+                return call(toolInput, null);
+            }
+
+            @Override
+            public String call(String toolInput, ToolContext toolContext) {
+                receivedToolInput.set(toolInput);
+                receivedToolContext.set(toolContext);
+                return "{\"ok\":true,\"output\":\"CONTAINER ID\\nabc123\"}";
+            }
+        };
+
+        OpenAiChatOptions defaults = OpenAiChatOptions.builder()
+                .model("deepseek-flash")
+                .toolCallbacks(List.of(runCommand))
+                .build();
+
+        List<Prompt> seenPrompts = new ArrayList<>();
+        AtomicInteger round = new AtomicInteger(0);
+        ChatModel multiRoundModel = new ChatModel() {
+            @Override
+            public ChatResponse call(Prompt prompt) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Flux<ChatResponse> stream(Prompt prompt) {
+                seenPrompts.add(prompt);
+                if (round.getAndIncrement() == 0) {
+                    ChatResponse thoughtChunk = new ChatResponse(List.of(new Generation(
+                            AssistantMessage.builder().content("")
+                                    .properties(Map.of("id", "r1", "index", 0, "reasoningContent", "先查docker"))
+                                    .build())));
+                    ChatResponse textChunk = new ChatResponse(List.of(new Generation(
+                            AssistantMessage.builder().content("正在查询：")
+                                    .properties(Map.of("id", "r1", "index", 0, "reasoningContent", "先查docker"))
+                                    .build())));
+                    ChatResponse toolCallChunk = new ChatResponse(List.of(new Generation(
+                            AssistantMessage.builder().content("")
+                                    .properties(Map.of("id", "r1", "index", 0, "reasoningContent", "先查docker"))
+                                    .toolCalls(List.of(new AssistantMessage.ToolCall(
+                                            "call-1", "function", "run_command", "{\"command\":\"docker ps\"}")))
+                                    .build())));
+                    return Flux.just(thoughtChunk, textChunk, toolCallChunk);
+                }
+                ChatResponse answerChunk = new ChatResponse(List.of(new Generation(
+                        AssistantMessage.builder().content("当前运行容器 abc123")
+                                .properties(Map.of("id", "r2", "index", 0))
+                                .build())));
+                return Flux.just(answerChunk);
+            }
+
+            @Override
+            public ChatOptions getOptions() {
+                return defaults;
+            }
+        };
+
+        MySpringAI llm = new MySpringAI(multiRoundModel, "deepseek-flash");
+        LlmRequest request = LlmRequest.builder()
+                .contents(List.of(Content.fromParts(Part.fromText("帮我查看运行的容器"))))
+                .config(GenerateContentConfig.builder()
+                        .labels(Map.of(
+                                WorkspaceRegistry.LABEL_KEY, dir.toString(),
+                                ToolContextKeys.LABEL_CLIENT_ID, "client-1",
+                                ToolContextKeys.LABEL_SESSION_KEY, "tab-a",
+                                ToolContextKeys.TURN_ID, "turn-1"))
+                        .build())
+                .build();
+
+        List<LlmResponse> responses = llm.generateContent(request, true).toList().blockingGet();
+
+        assertEquals(2, seenPrompts.size());
+        assertEquals("{\"command\":\"docker ps\"}", receivedToolInput.get());
+        assertNotNull(receivedToolContext.get());
+        assertEquals("tab-a", receivedToolContext.get().getContext().get(ToolContextKeys.SESSION_KEY));
+        assertEquals("turn-1", receivedToolContext.get().getContext().get(ToolContextKeys.TURN_ID));
+
+        List<Message> secondRoundMessages = seenPrompts.get(1).getInstructions();
+        AssistantMessage assistantWithToolCall = secondRoundMessages.stream()
+                .filter(AssistantMessage.class::isInstance)
+                .map(AssistantMessage.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(assistantWithToolCall.hasToolCalls());
+        assertEquals("先查docker", assistantWithToolCall.getMetadata().get("reasoningContent"));
+
+        ToolResponseMessage toolResponse = secondRoundMessages.stream()
+                .filter(ToolResponseMessage.class::isInstance)
+                .map(ToolResponseMessage.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, toolResponse.getResponses().size());
+        assertEquals("call-1", toolResponse.getResponses().get(0).id());
+        assertTrue(toolResponse.getResponses().get(0).responseData().contains("abc123"));
+
+        boolean leakedFunctionCall = responses.stream()
+                .flatMap(r -> r.content().stream())
+                .flatMap(c -> c.parts().stream())
+                .flatMap(List::stream)
+                .anyMatch(p -> p.functionCall().isPresent());
+        assertFalse(leakedFunctionCall);
+
+        LlmResponse aggregated = responses.get(responses.size() - 1);
+        assertFalse(aggregated.partial().orElse(true));
+        String visibleText = aggregated.content().orElseThrow().parts().orElseThrow().stream()
+                .filter(p -> !Boolean.TRUE.equals(p.thought().orElse(false)))
+                .map(p -> p.text().orElse(""))
+                .reduce("", String::concat);
+        assertEquals("正在查询：当前运行容器 abc123", visibleText);
+    }
+
+    @Test
+    void executesSpringAiToolsInBlockingMode(@TempDir Path dir) {
+        ToolCallback runCommand = dummyTool("run_command");
+        OpenAiChatOptions defaults = OpenAiChatOptions.builder()
+                .model("deepseek-flash")
+                .toolCallbacks(List.of(runCommand))
+                .build();
+
+        AtomicInteger round = new AtomicInteger(0);
+        ChatModel blockingModel = new ChatModel() {
+            @Override
+            public ChatResponse call(Prompt prompt) {
+                if (round.getAndIncrement() == 0) {
+                    return new ChatResponse(List.of(new Generation(
+                            AssistantMessage.builder().content("")
+                                    .toolCalls(List.of(new AssistantMessage.ToolCall(
+                                            "call-2", "function", "run_command", "{\"command\":\"pwd\"}")))
+                                    .build())));
+                }
+                return new ChatResponse(List.of(new Generation(new AssistantMessage("执行完成"))));
+            }
+
+            @Override
+            public ChatOptions getOptions() {
+                return defaults;
+            }
+        };
+
+        MySpringAI llm = new MySpringAI(blockingModel, "deepseek-flash");
+        LlmRequest request = LlmRequest.builder()
+                .contents(List.of(Content.fromParts(Part.fromText("pwd"))))
+                .config(GenerateContentConfig.builder()
+                        .labels(Map.of(WorkspaceRegistry.LABEL_KEY, dir.toString()))
+                        .build())
+                .build();
+
+        LlmResponse response = llm.generateContent(request, false).blockingLast();
+        assertEquals(2, round.get());
+        String text = response.content().orElseThrow().parts().orElseThrow().get(0).text().orElse("");
+        assertEquals("执行完成", text);
+    }
+
+    @Test
+    void doesNotInterceptToolCallsNotRegisteredInSpringAiOptions(@TempDir Path dir) {
+        OpenAiChatOptions defaults = OpenAiChatOptions.builder()
+                .model("deepseek-flash")
+                .toolCallbacks(List.of(dummyTool("run_command")))
+                .build();
+
+        ChatModel model = new ChatModel() {
+            @Override
+            public ChatResponse call(Prompt prompt) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Flux<ChatResponse> stream(Prompt prompt) {
+                return Flux.just(new ChatResponse(List.of(new Generation(
+                        AssistantMessage.builder().content("")
+                                .toolCalls(List.of(new AssistantMessage.ToolCall(
+                                        "call-adk", "function", "adk_only_tool", "{}")))
+                                .build()))));
+            }
+
+            @Override
+            public ChatOptions getOptions() {
+                return defaults;
+            }
+        };
+
+        MySpringAI llm = new MySpringAI(model, "deepseek-flash");
+        LlmRequest request = LlmRequest.builder()
+                .contents(List.of(Content.fromParts(Part.fromText("use adk tool"))))
+                .config(GenerateContentConfig.builder()
+                        .labels(Map.of(WorkspaceRegistry.LABEL_KEY, dir.toString()))
+                        .build())
+                .build();
+
+        List<LlmResponse> responses = llm.generateContent(request, true).toList().blockingGet();
+        boolean hasFunctionCall = responses.stream()
+                .flatMap(r -> r.content().stream())
+                .flatMap(c -> c.parts().stream())
+                .flatMap(List::stream)
+                .anyMatch(p -> p.functionCall().isPresent()
+                        && "adk_only_tool".equals(p.functionCall().get().name().orElse("")));
+        assertTrue(hasFunctionCall);
     }
 }

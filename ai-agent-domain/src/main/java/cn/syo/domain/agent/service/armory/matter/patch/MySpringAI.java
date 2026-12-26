@@ -25,16 +25,24 @@ import org.springframework.ai.chat.model.StreamingChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -45,12 +53,14 @@ import java.util.concurrent.atomic.AtomicReference;
 public class MySpringAI extends BaseLlm {
 
     private static final String REASONING_CONTENT_KEY = "reasoningContent";
+    private static final int MAX_TOOL_CALL_ROUNDS = 20;
 
     private final ChatModel chatModel;
     private final StreamingChatModel streamingChatModel;
     private final ObjectMapper objectMapper;
     private final MessageConverter messageConverter;
     private final SpringAIObservabilityHandler observabilityHandler;
+    private final ToolCallingManager toolCallingManager = ToolCallingManager.builder().build();
 
     public MySpringAI(ChatModel chatModel) {
         super(extractModelName(chatModel));
@@ -179,7 +189,7 @@ public class MySpringAI extends BaseLlm {
             Prompt prompt = toPrompt(llmRequest);
             observabilityHandler.logRequest(prompt.toString(), model());
 
-            ChatResponse chatResponse = chatModel.call(prompt);
+            ChatResponse chatResponse = callWithToolExecution(prompt);
             LlmResponse llmResponse = messageConverter.toLlmResponse(chatResponse);
 
             observabilityHandler.logResponse(extractTextFromResponse(llmResponse), model());
@@ -214,17 +224,9 @@ public class MySpringAI extends BaseLlm {
                         Map<String, String> seenReasoning = new HashMap<>();
                         AtomicReference<String> finishReason = new AtomicReference<>();
 
-                        Flux<ChatResponse> responseFlux = streamingChatModel.stream(prompt);
+                        Flux<ChatResponse> responseFlux = streamWithToolExecution(prompt, MAX_TOOL_CALL_ROUNDS);
 
-                        responseFlux
-                                .doOnError(
-                                        error -> {
-                                            observabilityHandler.recordError(context, error);
-                                            SpringAIErrorMapper.MappedError mappedError =
-                                                    SpringAIErrorMapper.mapError(error);
-                                            emitter.onError(
-                                                    new RuntimeException(mappedError.getNormalizedMessage(), error));
-                                        })
+                        Disposable subscription = responseFlux
                                 .subscribe(
                                         chatResponse -> {
                                             try {
@@ -314,6 +316,7 @@ public class MySpringAI extends BaseLlm {
                                             observabilityHandler.recordSuccess(context, 0, 0, 0);
                                             emitter.onComplete();
                                         });
+                        emitter.setCancellable(subscription::dispose);
                     } catch (Exception e) {
                         observabilityHandler.recordError(context, e);
                         SpringAIErrorMapper.MappedError mappedError = SpringAIErrorMapper.mapError(e);
@@ -389,6 +392,109 @@ public class MySpringAI extends BaseLlm {
         return new Prompt(
                 prompt.getInstructions(),
                 optionsBuilder.toolContext((Map<String, Object>) null).toolContext(toolContext).build());
+    }
+
+    /**
+     * Spring AI 2.0 OpenAiChatModel 不再内置自动工具执行循环；这里由 ToolCallingManager 承接本模型装配的 Spring AI 工具。
+     */
+    private ChatResponse callWithToolExecution(Prompt initialPrompt) {
+        Prompt currentPrompt = initialPrompt;
+        ChatResponse response = chatModel.call(currentPrompt);
+        int rounds = 0;
+        while (canExecuteToolCalls(currentPrompt, response)) {
+            if (rounds >= MAX_TOOL_CALL_ROUNDS) {
+                throw new IllegalStateException("工具调用轮次超过上限（" + MAX_TOOL_CALL_ROUNDS + "）");
+            }
+            rounds++;
+            ToolExecutionResult result = toolCallingManager.executeToolCalls(currentPrompt, response);
+            if (result.returnDirect()) {
+                return ChatResponse.builder()
+                        .from(response)
+                        .generations(ToolExecutionResult.buildGenerations(result))
+                        .build();
+            }
+            currentPrompt = new Prompt(result.conversationHistory(), currentPrompt.getOptions());
+            response = chatModel.call(currentPrompt);
+        }
+        return response;
+    }
+
+    /**
+     * 流式场景下拦截本模型装配的 Spring AI tool_calls，在弹性线程执行工具后继续流式请求模型，避免 tool_calls 透传给 ADK 导致 Tool not found 和会话历史悬空。
+     */
+    private Flux<ChatResponse> streamWithToolExecution(Prompt prompt, int remainingRounds) {
+        return Flux.defer(() -> {
+            AtomicReference<ChatResponse> pendingToolCall = new AtomicReference<>();
+            Flux<ChatResponse> currentRound = streamingChatModel.stream(prompt)
+                    .flatMap(response -> {
+                        if (canExecuteToolCalls(prompt, response)) {
+                            pendingToolCall.set(response);
+                            return Flux.empty();
+                        }
+                        return Flux.just(response);
+                    });
+
+            Flux<ChatResponse> followUp = Flux.defer(() -> {
+                ChatResponse toolCallResponse = pendingToolCall.get();
+                if (toolCallResponse == null) {
+                    return Flux.empty();
+                }
+                if (remainingRounds <= 0) {
+                    return Flux.error(new IllegalStateException(
+                            "工具调用轮次超过上限（" + MAX_TOOL_CALL_ROUNDS + "）"));
+                }
+                return Mono.fromCallable(() -> toolCallingManager.executeToolCalls(prompt, toolCallResponse))
+                        .subscribeOn(Schedulers.boundedElastic())
+                        .flatMapMany(result -> {
+                            if (result.returnDirect()) {
+                                return Flux.just(ChatResponse.builder()
+                                        .from(toolCallResponse)
+                                        .generations(ToolExecutionResult.buildGenerations(result))
+                                        .build());
+                            }
+                            Prompt nextPrompt = new Prompt(result.conversationHistory(), prompt.getOptions());
+                            return streamWithToolExecution(nextPrompt, remainingRounds - 1);
+                        });
+            });
+
+            return currentRound.concatWith(followUp);
+        });
+    }
+
+    /**
+     * 仅当响应包含工具调用且这些工具全部注册在当前 Prompt 的 Spring AI toolCallbacks 中时，才由本层拦截执行。
+     */
+    private static boolean canExecuteToolCalls(Prompt prompt, ChatResponse response) {
+        if (response == null || !response.hasToolCalls()) {
+            return false;
+        }
+        if (!(prompt.getOptions() instanceof ToolCallingChatOptions toolOptions)) {
+            return false;
+        }
+        List<ToolCallback> callbacks = toolOptions.getToolCallbacks();
+        if (callbacks == null || callbacks.isEmpty()) {
+            return false;
+        }
+        Set<String> registeredNames = new HashSet<>(callbacks.size());
+        for (ToolCallback callback : callbacks) {
+            if (callback != null && callback.getToolDefinition() != null) {
+                registeredNames.add(callback.getToolDefinition().name());
+            }
+        }
+        boolean foundToolCall = false;
+        for (Generation generation : response.getResults()) {
+            AssistantMessage output = generation.getOutput();
+            if (output == null || !output.hasToolCalls()) {
+                continue;
+            }
+            for (AssistantMessage.ToolCall call : output.getToolCalls()) {
+                foundToolCall = true;
+                if (!registeredNames.contains(call.name())) {
+                    return false;
+                }
+            }
+        }
+        return foundToolCall;
     }
 
     /**
