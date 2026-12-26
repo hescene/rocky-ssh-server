@@ -56,6 +56,12 @@ public interface IUserRepository {
     UserEntity queryUserByUserId(Long userId);
 
     /**
+     * 分配全局递增的持久化用户ID
+     * @return 下一个可用 userId
+     */
+    Long nextUserId();
+
+    /**
      * 插入新用户
      * @param user 用户信息
      */

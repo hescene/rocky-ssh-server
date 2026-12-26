@@ -47,6 +47,11 @@ public class RedissonService implements IRedisService {
     }
 
     @Override
+    public RAtomicLong getAtomicLong(String key) {
+        return redissonClient.getAtomicLong(key);
+    }
+
+    @Override
     public long incr(String key) {
         return redissonClient.getAtomicLong(key).incrementAndGet();
     }
