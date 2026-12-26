@@ -62,6 +62,14 @@ public interface IRedisService {
     <T> RDelayedQueue<T> getDelayedQueue(RBlockingQueue<T> rBlockingQueue);
 
     /**
+     * 获取分布式原子长整型
+     *
+     * @param key 键
+     * @return RAtomicLong
+     */
+    RAtomicLong getAtomicLong(String key);
+
+    /**
      * 自增 Key 的值；1、2、3、4
      *
      * @param key 键

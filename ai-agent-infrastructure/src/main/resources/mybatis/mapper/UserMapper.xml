@@ -32,6 +32,11 @@
         WHERE user_id = #{user_id}
     </select>
 
+    <select id="queryMaxUserId" resultType="java.lang.Long">
+        SELECT MAX(user_id)
+        FROM user
+    </select>
+
     <insert id="insert" parameterType="cn.syo.infrastructure.persistent.po.User">
         INSERT INTO user(user_id, username, password_hash, status)
         VALUES(#{userId}, #{username}, #{passwordHash}, #{status})

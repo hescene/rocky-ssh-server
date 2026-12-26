@@ -10,19 +10,30 @@ import cn.syo.infrastructure.persistent.dao.IUserRefreshTokenDao;
 import cn.syo.infrastructure.persistent.po.User;
 import cn.syo.infrastructure.persistent.po.UserInfo;
 import cn.syo.infrastructure.persistent.po.UserRefreshToken;
+import cn.syo.infrastructure.persistent.redis.IRedisService;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RAtomicLong;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * @author syo
  * @description 用户领域仓储服务实现
  * @date 2026-11-08 01:32
  */
+@Slf4j
 @Repository
 public class UserRepository implements IUserRepository {
+
+    static final long USER_ID_BASE = 200_000L;
+    static final String USER_ID_SEQ_KEY = "rocky:user:id:seq";
+
+    private final AtomicLong fallbackSeq = new AtomicLong(USER_ID_BASE);
 
     @Resource
     private IUserDao userDao;
@@ -35,6 +46,9 @@ public class UserRepository implements IUserRepository {
 
     @Resource
     private IUserInfoDao userInfoDao;
+
+    @Autowired(required = false)
+    private IRedisService redisService;
 
     @Override
     public UserEntity queryUserByUsername(String username) {
@@ -80,6 +94,28 @@ public class UserRepository implements IUserRepository {
                 .passwordHash(user.getPasswordHash())
                 .status(user.getStatus())
                 .build();
+    }
+
+    @Override
+    public Long nextUserId() {
+        Long dbMax = userDao.queryMaxUserId();
+        long floor = Math.max(USER_ID_BASE, dbMax == null ? 0L : dbMax);
+        if (redisService != null) {
+            try {
+                RAtomicLong seq = redisService.getAtomicLong(USER_ID_SEQ_KEY);
+                while (true) {
+                    long current = seq.get();
+                    if (current >= floor || seq.compareAndSet(current, floor)) {
+                        break;
+                    }
+                }
+                return seq.incrementAndGet();
+            } catch (Exception e) {
+                log.warn("⚠️ Redis 分配 userId 失败，降级使用数据库最大 ID 校准的本地序列: {}", e.getMessage());
+            }
+        }
+        fallbackSeq.accumulateAndGet(floor, Math::max);
+        return fallbackSeq.incrementAndGet();
     }
 
     @Override

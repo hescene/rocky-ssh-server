@@ -16,8 +16,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static cn.syo.types.exception.ExceptionCause.*;
 
@@ -41,8 +39,6 @@ public class UserAuthService implements IUserAuthService {
 
     @Resource
     private JwtTokenService jwtTokenService;
-
-    private AtomicLong currentId = new AtomicLong(200000);
 
     public AuthResultDTO login(String username, String password, String clientId) {
         // 查询是否存在用户，如果不存在则登录失败
@@ -148,6 +144,6 @@ public class UserAuthService implements IUserAuthService {
     }
 
     private Long genUserId() {
-        return currentId.addAndGet(1);
+        return userRepository.nextUserId();
     }
 }

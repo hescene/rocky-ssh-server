@@ -28,6 +28,12 @@ public interface IUserDao {
     User queryUserByUserId(@Param("user_id") Long userId);
 
     /**
+     * 查询当前已存在的最大 userId
+     * @return 最大 userId，空表返回 null
+     */
+    Long queryMaxUserId();
+
+    /**
      * 插入新用户
      * @param newUser 用户信息
      */
