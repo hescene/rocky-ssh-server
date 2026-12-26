@@ -23,7 +23,10 @@ import cn.syo.domain.agent.service.tool.ToolCallCanceller;
 import cn.syo.domain.agent.service.workspace.WorkspaceRegistry;
 import cn.syo.domain.file.service.IFilesUploadService;
 import cn.syo.types.enums.ResponseCode;
+import com.google.adk.events.Event;
 import com.google.adk.sessions.Session;
+import com.google.genai.types.Content;
+import com.google.genai.types.Part;
 import io.jsonwebtoken.lang.Collections;
 import io.netty.util.internal.StringUtil;
 import io.reactivex.rxjava3.disposables.Disposable;
@@ -338,7 +341,7 @@ public class AgentServiceController implements IAgentService {
                                     .filter(reason -> !reason.isBlank())
                                     .ifPresent(finishReason::set))
                             .filter(e -> e.content().isPresent())                  // 跳过空事件
-                            .filter(e -> !e.stringifyContent().isEmpty())
+                            .filter(e -> !extractVisibleText(e).isEmpty())         // 仅透传可见正文，过滤思考过程
                             // 已有增量时跳过最终聚合事件，避免整段内容重复下发
                             .filter(e -> e.partial().orElse(false) || !streamedPartial.get())
                             .doOnNext(e -> {
@@ -348,7 +351,7 @@ public class AgentServiceController implements IAgentService {
                             })
                             .subscribe(
                                     e -> send(sseEmitter, event("delta", Map.of(
-                                            "content", e.stringifyContent(),
+                                            "content", extractVisibleText(e),
                                             "author", e.author() == null ? "" : e.author()))),
                                     err -> {
                                         log.error("❌ 流式对话失败", err);
@@ -414,6 +417,19 @@ public class AgentServiceController implements IAgentService {
                 log.warn("❌ 关闭 SSE 失败", e);
             }
         }
+    }
+
+    static String extractVisibleText(Event event) {
+        StringBuilder sb = new StringBuilder();
+        event.content().flatMap(Content::parts).ifPresent(parts -> {
+            for (Part part : parts) {
+                if (Boolean.TRUE.equals(part.thought().orElse(false))) {
+                    continue;
+                }
+                part.text().ifPresent(sb::append);
+            }
+        });
+        return sb.toString();
     }
 
     /**
