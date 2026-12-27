@@ -168,7 +168,7 @@ public class AgentServiceController implements IAgentService {
         try {
             List<Session> userSessions = chatService.getClientSessions(ClientSessionVO
                     .builder()
-                    .appId(clientSessionReqDTO.getAppId())
+                    .appId(clientSessionReqDTO.getAppId() + "-" + clientSessionReqDTO.getAgentId())
                     .clientId(ClientIdentity.required(clientSessionReqDTO.getClientId()))
                     .build());
             List<SessionInfoRespVO> result = java.util.Collections.emptyList();
@@ -181,6 +181,7 @@ public class AgentServiceController implements IAgentService {
                                 .userId(clientSessionReqDTO.getClientId())
                                 .sessionId(x.id())
                                 .lastUpdateTime(x.getLastUpdateTimeAsDouble())
+                                .messages(SessionHistoryView.from(x))
                                 .build())
                         .toList();
             }

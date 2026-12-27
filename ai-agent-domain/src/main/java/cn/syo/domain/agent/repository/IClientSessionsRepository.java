@@ -22,14 +22,7 @@ public interface IClientSessionsRepository {
      * @param clientId clientId
      * @return clientId所拥有的会话列表
      */
-    List<String> getClientSessions(String clientId);
-
-    /**
-     * 获取客户端会话列表
-     * @param clientId clientId
-     * @return clientId所拥有的会话列表
-     */
-    List<Session> getClientSessionsInfo(String clientId);
+    List<Session> getClientSessionsInfo(String appId, String clientId);
 
     /**
      * 获取客户端会话
@@ -44,5 +37,5 @@ public interface IClientSessionsRepository {
      * @param sessionId sessionId
      * @return 结果
      */
-    boolean removeClientSession(String clientId, String sessionId);
+    boolean removeClientSession(String appId, String clientId, String sessionId);
 }

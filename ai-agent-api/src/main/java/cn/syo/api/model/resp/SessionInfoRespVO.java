@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
  * @author syo
  * @description Session信息
@@ -20,4 +22,14 @@ public class SessionInfoRespVO {
     String userId;
     String sessionId;
     Double lastUpdateTime;
+    List<Message> messages;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Message {
+        String role;
+        String text;
+    }
 }

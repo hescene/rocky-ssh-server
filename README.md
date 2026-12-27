@@ -23,6 +23,15 @@ RockySSH 桌面客户端的 Java 服务端，负责用户认证、模型配置�
 
 仓库未提供完整的建库建表脚本。首次部署需准备匹配的表结构。登录和用户资料功能涉及 `user`、`user_device`、`user_refresh_token` 和 `user_info`，字段可对照 [MyBatis 映射文件](ai-agent-infrastructure/src/main/resources/mybatis/mapper)。
 
+### 第 24 项会话历史升级
+
+首次部署或从旧版升级时，先在应用使用的 MySQL 库执行 [会话表脚本](docs/sql/24-agent-history.sql)，再启动服务。脚本可重复执行。旧版只存在内存中的历史无法自动补录。
+
+- 同一账号、同一设备标识登录后，查询接口按更新时间倒序返回会话列表，每项包含 `messages`。每个会话内的消息按对话先后排列，包含 `role`（`user` 或 `assistant`）与 `text`。用原 `sessionId` 续聊，模型配置仍需在重启后重新注册。
+- 历史只保留用户与助手的可见文本。附件、工具原始参数和结果、隐藏思考、工作目录、终端绑定及自动审批状态不会重放。对话正文可能含有敏感内容，应限制数据库、缓存和备份访问。
+- MySQL 保存完整文本快照，Redis 缓存有效期为 30 分钟。缓存未命中或读写失败时使用数据库，应用启动仍依赖既有 Redis 配置。删除时清空正文并保留版本标记，防止迟到的写入恢复已删除记录。
+- 验收步骤与限制见 [第 24 项说明](docs/24.Agent会话历史持久化.md)。
+
 ### 2. 设置环境变量
 
 在启动进程的环境或 IDE 运行配置中设置这些变量。使用本地开发凭证，避免将真实值写入仓库。示例模板 [ai-agent-example.yml](ai-agent-app/src/main/resources/agent/ai-agent-example.yml) 仅供参考，启动时读取已有的 `ai-agent.yml`。
@@ -188,7 +197,7 @@ mvn -pl ai-agent-domain -am test \
 | --- | --- |
 | HTTP 返回 `401` | 检查 `Authorization` 中的访问令牌及有效期。旧版共享令牌已停用。 |
 | 模型选择返回 `false` 或提示 Runner 未注册 | 核对 `clientId`、`modelId` 和登录状态。更新配置、选择模型和聊天使用同一套身份规则，登录后按用户与 `clientId` 隔离，未登录时使用独立的访客身份。聊天必须登录，未登录时保存的配置不会带入登录后的身份，登录或切换用户后需重新配置并选择模型。 |
-| `Session not found` | 服务端在内存中保存 ADK 会话和客户端模型配置。服务重启后重新配置模型并使用 `sessionId: null` 创建新会话。 |
+| `Session not found` | 核对登录用户、设备、应用和会话 ID，确认已安装会话表且会话未被删除。重启后需要重新注册模型。 |
 | `client_offline` 或工具超时 | 检查一次性票据、`hello` 和 `welcome`、客户端 ID 及心跳。默认心跳间隔 25 秒，空闲超时 60 秒，工具默认等待 180 秒。 |
 | `session_unavailable` | 确认请求携带了 `sessionKey` 和 `turnId`，且本轮未结束或取消。再核对 `sessionKey` 与客户端最新终端列表。若原连接已关闭，请选择有效终端后重新发送消息。 |
 
@@ -759,13 +768,7 @@ ADK 的 `outputKey` 依赖 `turnComplete=true` 的最终事件。纯文本流只
 
 **会话管理**
 
-```java
-Map<UserSession, Map<String, Session>> sessions = new ConcurrentHashMap<>();
-```
-
-- 新建会话时调用 `runner.sessionService().createSession(appName, userId)`；
-- 按 `UserSession → sessionId → Session` 三级索引；
-- 提供 `getSession / getOneSession / getUserSessions` 给 Controller 使用。
+第 24 项起，`SnapshotSessionService` 同时服务于 ADK Runner 和会话查询，`SessionSnapshotStore` 负责版本化读写。每个登录用户在同一客户端上最多可创建三个会话。
 
 **同步对话**
 
@@ -786,11 +789,11 @@ Flowable<Event> events = runner.runAsync(userId, sessionId, content, runConfig);
 
 **会话历史控制**
 
-`DropPartialSessionService` 包装 ADK 的 `InMemorySessionService`：
+`DropPartialSessionService` 包装 `SnapshotSessionService`：
 
 - partial 事件只透传给 SSE，不写入会话历史；
-- 只有 `partial=false` 的最终事件落库；
-- 一轮失败时按基线回滚本轮写入的事件。
+- 一轮成功完成后一次性保存可见文本；
+- 取消或失败时丢弃工作副本，已提交的历史保持不变。
 
 ---
 

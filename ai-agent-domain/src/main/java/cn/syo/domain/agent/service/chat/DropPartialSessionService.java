@@ -41,18 +41,25 @@ public class DropPartialSessionService implements BaseSessionService {
 
     /** 一轮开始前调用 */
     public void beginTurn(String sessionId) {
+        if (delegate instanceof SnapshotSessionService snapshots) snapshots.begin(sessionId);
         turns.put(sessionId, new TurnState());
     }
 
-    /** 一轮正常结束（或客户端断开）时调用 */
+    /** 一轮正常结束时调用 */
     public void endTurn(String sessionId) {
-        turns.remove(sessionId);
+        if (turns.remove(sessionId) != null && delegate instanceof SnapshotSessionService snapshots) {
+            snapshots.finish(sessionId, true);
+        }
     }
 
     /** 一轮失败或被取消时调用：把真实会话截断回本轮开始前的状态 */
     public void rollbackTurn(String sessionId) {
         TurnState state = turns.remove(sessionId);
         if (state == null) {
+            return;
+        }
+        if (delegate instanceof SnapshotSessionService snapshots) {
+            snapshots.finish(sessionId, false);
             return;
         }
         synchronized (state) {
