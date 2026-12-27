@@ -14,7 +14,6 @@ import com.google.adk.memory.InMemoryMemoryService;
 import com.google.adk.plugins.BasePlugin;
 import com.google.adk.runner.Runner;
 import com.google.adk.sessions.BaseSessionService;
-import com.google.adk.sessions.InMemorySessionService;
 import io.jsonwebtoken.lang.Collections;
 import io.netty.util.internal.StringUtil;
 import jakarta.annotation.Resource;
@@ -33,7 +32,6 @@ import java.util.List;
 @Service
 public class RunnerArmoryNode extends AbstractArmorySupport {
 
-    // 本质是一个new InMemorySessionService()来自SessionStoreConfig
     @Resource
     private  BaseSessionService agentSessionService;
 

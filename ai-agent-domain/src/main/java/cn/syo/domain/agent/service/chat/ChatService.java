@@ -15,7 +15,6 @@ import cn.syo.domain.agent.service.tool.ToolContextKeys;
 import com.google.adk.agents.RunConfig;
 import com.google.adk.events.Event;
 import com.google.adk.runner.Runner;
-import com.google.adk.sessions.BaseSessionService;
 import com.google.adk.sessions.Session;
 import com.google.genai.types.Content;
 import com.google.genai.types.Part;
@@ -41,9 +40,6 @@ public class ChatService implements IChatService {
 
     @Resource
     private IClientSessionsRepository clientSessionsRepository;
-
-    @Resource
-    private BaseSessionService agentSessionService;
 
     @Override
     public List<String> queryAllAppId() {
@@ -92,23 +88,25 @@ public class ChatService implements IChatService {
 
     @Override
     public List<Session> getClientSessions(ClientSessionVO clientSession) {
-        return clientSessionsRepository.getClientSessionsInfo(clientSession.getClientId());
+        return clientSessionsRepository.getClientSessionsInfo(clientSession.getAppId(), clientSession.getClientId());
     }
 
     @Override
     public boolean removeClientSession(String appId, String agentId, String clientId, String sessionId) {
-        agentSessionService.deleteSession(appId + "-" + agentId, clientId, sessionId);
-        return clientSessionsRepository.removeClientSession(clientId, sessionId);
+        return clientSessionsRepository.removeClientSession(appId + "-" + agentId, clientId, sessionId);
     }
 
     @Override
     public String createSession(ClientSessionVO userSession) throws Exception {
         String appId = userSession.getAppId();
         String clientId = userSession.getClientId();
-        if (clientSessionsRepository.getClientSessions(clientId).size() >= 3) {
-            throw new Exception("❌ 该client创建的会话已经为3个，不能创建更多的会话!");
-        }
         return clientSessionsRepository.generateSession(appId, clientId);
+    }
+
+    private String runnerName(String appId, String agentId) {
+        var registration = defaultArmoryFactory.getRegisteredAiAgent(appId + "-" + agentId);
+        if (registration == null) throw new IllegalArgumentException("未注册的智能体");
+        return registration.getAppName();
     }
 
     @Override
@@ -116,7 +114,7 @@ public class ChatService implements IChatService {
 
         try {
             String sessionId = createSession(ClientSessionVO.builder()
-                    .appId(appId)
+                    .appId(runnerName(appId, agentId))
                     .clientId(clientId)
                     .build());
             return chatWithSpecificSession(appId, agentId, clientId, sessionId, message);
@@ -165,7 +163,7 @@ public class ChatService implements IChatService {
     @Override
     public StreamChatResultEntity streamChatWithNewSession(String appId, String agentId, String userId, String message) {
         try {
-            String sessionId = createSession(ClientSessionVO.builder().appId(appId).clientId(userId).build());
+            String sessionId = createSession(ClientSessionVO.builder().appId(runnerName(appId, agentId)).clientId(userId).build());
             return streamChatWithSpecificSession(appId, agentId, userId, sessionId, message);
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -198,7 +196,7 @@ public class ChatService implements IChatService {
             String appId = chatCommandEntity.getAgentAppId();
             String agentId = chatCommandEntity.getAgentId();
             String clientId = chatCommandEntity.getClientId();
-            String sessionId = createSession(ClientSessionVO.builder().appId(appId).clientId(clientId).build());
+            String sessionId = createSession(ClientSessionVO.builder().appId(runnerName(appId, agentId)).clientId(clientId).build());
 
             chatCommandEntity.setSessionId(sessionId);
             return chatWithSpecificSession(chatCommandEntity);
@@ -284,8 +282,9 @@ public class ChatService implements IChatService {
     public StreamChatResultEntity streamChatWithNewSession(ChatCommandEntity chatCommandEntity) {
         try {
             String appId = chatCommandEntity.getAgentAppId();
+            String agentId = chatCommandEntity.getAgentId();
             String clientId = chatCommandEntity.getClientId();
-            String sessionId = createSession(ClientSessionVO.builder().appId(appId).clientId(clientId).build());
+            String sessionId = createSession(ClientSessionVO.builder().appId(runnerName(appId, agentId)).clientId(clientId).build());
             chatCommandEntity.setSessionId(sessionId);
             return streamChatWithSpecificSession(chatCommandEntity);
         } catch (Exception e) {
@@ -380,11 +379,10 @@ public class ChatService implements IChatService {
         }
         return Flowable.defer(() -> {
             tracker.beginTurn(sessionId);
-            return source.get()
+            return Flowable.defer(source::get)
                     .doOnComplete(() -> tracker.endTurn(sessionId))
                     .doOnError(error -> tracker.rollbackTurn(sessionId))
-                    .doOnCancel(() -> tracker.rollbackTurn(sessionId))
-                    .doFinally(() -> tracker.endTurn(sessionId));
+                    .doOnCancel(() -> tracker.rollbackTurn(sessionId));
         });
     }
 

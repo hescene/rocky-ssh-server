@@ -1,14 +1,14 @@
 package cn.syo.domain.agent.service.armory.matter.session;
 
-import com.google.adk.sessions.BaseSessionService;
-import com.google.adk.sessions.InMemorySessionService;
+import cn.syo.domain.agent.repository.SessionSnapshotStore;
+import cn.syo.domain.agent.service.chat.SnapshotSessionService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-public class  SessionStoreConfig {
+public class SessionStoreConfig {
     @Bean
-    BaseSessionService agentSessionService() {
-        return new InMemorySessionService();
+    SnapshotSessionService agentSessionService(SessionSnapshotStore store) {
+        return new SnapshotSessionService(store);
     }
 }
