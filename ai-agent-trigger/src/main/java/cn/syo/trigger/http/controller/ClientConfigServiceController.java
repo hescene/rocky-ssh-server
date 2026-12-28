@@ -17,13 +17,16 @@ import cn.syo.domain.client.model.entity.ClientAgentConfigEntity;
 import cn.syo.domain.client.service.config.IClientConfigManager;
 import cn.syo.domain.common.ApplicationContextVisitor;
 import cn.syo.domain.common.DeepCopyUtil;
+import cn.syo.domain.common.ModelUrlPolicy;
 import cn.syo.domain.user.context.AuthContext;
 import cn.syo.types.enums.ResponseCode;
 import cn.syo.types.exception.AppException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -57,6 +60,13 @@ public class ClientConfigServiceController implements IClientConfigService {
     @Resource
     private ArmoryService armoryService;
 
+    @Autowired(required = false)
+    private ModelUrlPolicy modelUrlPolicy;
+
+    private ModelUrlPolicy urlPolicy() {
+        return modelUrlPolicy == null ? ModelUrlPolicy.strict() : modelUrlPolicy;
+    }
+
     @Override
     @RequestMapping(value = "update_client_agent_config", method = RequestMethod.POST)
     public Response<ClientAgentConfigRespVO> updateClientAgentConfig(@RequestBody ClientAgentConfigUpdateReqDTO clientAgentConfigUpdateReqDTO) {
@@ -65,16 +75,17 @@ public class ClientConfigServiceController implements IClientConfigService {
                 throw new AppException(INVALID_VALUE_ERROR);
             }
 
-            // 1. 从线程上下文中获取user id
+            // 1. 无论自部署还是官方部署，配置模型均强制要求登录身份
+            String rawClientId = clientAgentConfigUpdateReqDTO.getClientId();
+            String effectiveClientId = ClientIdentity.required(rawClientId);
             Long userId = AuthContext.userId();
-            String clientId = clientAgentConfigUpdateReqDTO.getClientId();
 
             // 2. 替换client id
-            clientAgentConfigUpdateReqDTO.setClientId(ClientIdentity.key(clientId, userId));
+            clientAgentConfigUpdateReqDTO.setClientId(effectiveClientId);
 
             // 3. 更新客户端配置
             ClientAgentConfigDTO clientAgentConfigDTO = ClientAgentConfigDTO.builder()
-                    .clientId(clientAgentConfigUpdateReqDTO.getClientId())
+                    .clientId(effectiveClientId)
                     .userId(userId)
                     .provider(clientAgentConfigUpdateReqDTO.getProvider())
                     .baseUrl(clientAgentConfigUpdateReqDTO.getBaseUrl())
@@ -87,12 +98,14 @@ public class ClientConfigServiceController implements IClientConfigService {
 
             // 4. 返回客户端生效的模型和可用模型列表
             ClientAgentConfigRespVO resp = ClientAgentConfigRespVO.builder()
-                    .clientId(clientId)
+                    .clientId(rawClientId)
                     .defaultModel(clientAgentModelsDTO.getDefaultModel())
                     .models(clientAgentModelsDTO.getModels())
                     .build();
             return Response.ok(resp);
-        }  catch(AppException e) {
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (AppException e) {
             return Response.fail(e);
         } catch (Exception e) {
             return Response.unknown();
@@ -102,7 +115,7 @@ public class ClientConfigServiceController implements IClientConfigService {
     @Override
     @RequestMapping(value = "get_client_agent_models", method = RequestMethod.GET)
     public Response<ClientAgentConfigRespVO> getClientAgentModels(@RequestParam String clientId) {
-        ClientAgentModelsDTO clientAgentModels = clientConfigManager.getClientAgentModels(ClientIdentity.key(clientId, AuthContext.userId()));
+        ClientAgentModelsDTO clientAgentModels = clientConfigManager.getClientAgentModels(ClientIdentity.required(clientId));
 
         if (clientAgentModels != null) {
             ClientAgentConfigRespVO resp = ClientAgentConfigRespVO.builder()
@@ -127,7 +140,7 @@ public class ClientConfigServiceController implements IClientConfigService {
     @Override
     @RequestMapping(value = "client_select_agent_model", method = RequestMethod.PUT)
     public Response<Boolean> clientSelectAgentModel(@RequestParam String appId, @RequestParam String clientId, @RequestParam String model) {
-        clientId = ClientIdentity.key(clientId, AuthContext.userId());
+        clientId = ClientIdentity.required(clientId);
 
         // 2. 先更新默认模型
         boolean result = clientConfigManager.updateClientAgentDefaultModel(clientId, model);
@@ -165,10 +178,23 @@ public class ClientConfigServiceController implements IClientConfigService {
             // appId变为 -> {DYN - appId - clientId}
             dynamicAiAgentConfigTable.getAgentApp().setId("DYN-" + originalAppId + "-" + clientId);
 
-            // 访问端点更新 // TODO需要判断Anthropic
+            // 访问端点更新并在装配前再次校验 URL 策略，防止历史/绕过保存的非法地址进入实际调用
             ClientAgentConfigEntity clientAgentConfig = clientConfigManager.getClientAgentConfig(clientId);
+            if (clientAgentConfig == null) {
+                return Response.<Boolean>builder()
+                        .code(ResponseCode.SUCCESS.getCode())
+                        .info(ResponseCode.SUCCESS.getInfo())
+                        .data(false)
+                        .build();
+            }
+            String safeBaseUrl;
+            try {
+                safeBaseUrl = urlPolicy().validateAndNormalize(clientAgentConfig.getBaseUrl());
+            } catch (AppException e) {
+                return Response.fail(e);
+            }
             AiAgentConfigTableVO.AgentModule.AiApi aiApi = dynamicAiAgentConfigTable.getAgentModule().getAiApi();
-            aiApi.setBaseUrl(clientAgentConfig.getBaseUrl());
+            aiApi.setBaseUrl(safeBaseUrl);
             aiApi.setApiKey(clientAgentConfig.getApiKey());
 
             // 保持第一个ChatModel为更新的ChatModel

@@ -11,10 +11,13 @@ import cn.syo.domain.agent.repository.IClientAgentConfigRepository;
 import cn.syo.domain.client.service.config.IClientConfigManager;
 import cn.syo.domain.common.ApplicationContextVisitor;
 import cn.syo.domain.common.ModelListClient;
+import cn.syo.domain.common.ModelUrlPolicy;
+import cn.syo.types.exception.AppException;
 import io.jsonwebtoken.lang.Collections;
 import io.netty.util.internal.StringUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -39,36 +42,46 @@ public class ClientConfigManager implements IClientConfigManager {
     @Resource
     private ApplicationContextVisitor applicationContextVisitor;
 
+    @Autowired(required = false)
+    private ModelUrlPolicy modelUrlPolicy;
+
+    private ModelUrlPolicy urlPolicy() {
+        return modelUrlPolicy == null ? ModelUrlPolicy.strict() : modelUrlPolicy;
+    }
+
     @Override
     public ClientAgentModelsDTO updateClientAgentConfig(ClientAgentConfigDTO clientAgentConfigDTO) {
 
         // 1. 获取输入信息
         String providerType = clientAgentConfigDTO.getProvider();
-        String baseUrl = clientAgentConfigDTO.getBaseUrl();
+        ModelUrlPolicy policy = urlPolicy();
+        String baseUrl = policy.validateAndNormalize(clientAgentConfigDTO.getBaseUrl());
         Long userId = clientAgentConfigDTO.getUserId();
         String apiKey = clientAgentConfigDTO.getApiKey();
         String clientId = clientAgentConfigDTO.getClientId();
-        String completionsPath = clientAgentConfigDTO.getCompletionsPath();
-        String embeddingsPath = clientAgentConfigDTO.getEmbeddingsPath();
+        String completionsPath = policy.validateRelativePath(clientAgentConfigDTO.getCompletionsPath(), "completionsPath");
+        String embeddingsPath = policy.validateRelativePath(clientAgentConfigDTO.getEmbeddingsPath(), "embeddingsPath");
         String defaultModel = clientAgentConfigDTO.getDefaultModel();
         ClientAgentModelsDTO clientAgentModelsDTO = new ClientAgentModelsDTO();
 
-        // 2. 请求模型列表
+        // 2. 请求模型列表：策略违规（非法地址/内网/重定向）必须直接失败且不保存；仅普通拉取失败才降级使用手动默认模型
         List<ModelListClient.ModelInfo> models = new ArrayList<>();
         try {
-            if (providerType.equalsIgnoreCase("OpenAi")) {
-                models = ModelListClient.list(baseUrl, apiKey);
+            if ("OpenAi".equalsIgnoreCase(providerType)) {
+                models = ModelListClient.list(baseUrl, apiKey, ModelListClient.AuthStyle.BEARER, Duration.ofSeconds(15), policy);
             }
 
-            if (providerType.equalsIgnoreCase("Anthropic")) {
-                models = ModelListClient.list(baseUrl, apiKey, ModelListClient.AuthStyle.ANTHROPIC, Duration.ofSeconds(10));
+            if ("Anthropic".equalsIgnoreCase(providerType)) {
+                models = ModelListClient.list(baseUrl, apiKey, ModelListClient.AuthStyle.ANTHROPIC, Duration.ofSeconds(10), policy);
             }
 
-            if (providerType.equalsIgnoreCase("Gemini")) {
-                models = ModelListClient.list(baseUrl, apiKey, ModelListClient.AuthStyle.GEMINI, Duration.ofSeconds(10));
+            if ("Gemini".equalsIgnoreCase(providerType)) {
+                models = ModelListClient.list(baseUrl, apiKey, ModelListClient.AuthStyle.GEMINI, Duration.ofSeconds(10), policy);
             }
+        } catch (AppException e) {
+            throw e;
         } catch (Exception e) {
-            // 3. 获取模型失败但是用户输入模型则用用户的模型
+            // 3. 地址合法但模型列表暂不可用：若用户提供了默认模型，则回退使用该模型
             if (Collections.isEmpty(models) && !StringUtil.isNullOrEmpty(defaultModel)) {
                 clientAgentModelsDTO.setDefaultModel(defaultModel);
                 clientAgentModelsDTO.getModels().add(defaultModel);

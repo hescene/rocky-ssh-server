@@ -9,17 +9,26 @@ import cn.syo.domain.agent.service.armory.context.DynamicContext;
 import cn.syo.domain.agent.service.armory.matter.mcp.IToolMcpCreateService;
 import cn.syo.domain.agent.service.armory.matter.mcp.factory.DefaultToolMcpCreateServiceFactory;
 import cn.syo.domain.agent.service.armory.matter.skill.ISkillCreateService;
+import cn.syo.domain.common.ModelUrlPolicy;
+import cn.syo.domain.common.SafeOpenAiHttpClient;
 import cn.syo.types.common.Constants;
+import com.openai.client.OpenAIClientAsyncImpl;
+import com.openai.client.OpenAIClientImpl;
+import com.openai.core.ClientOptions;
+import com.openai.credential.BearerTokenCredential;
 import io.jsonwebtoken.lang.Collections;
 import io.netty.util.internal.StringUtil;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.openai.AbstractOpenAiOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -42,6 +51,13 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
 
     @Resource
     ISkillCreateService skillCreateService;
+
+    @Autowired(required = false)
+    private ModelUrlPolicy modelUrlPolicy;
+
+    private ModelUrlPolicy urlPolicy() {
+        return modelUrlPolicy == null ? ModelUrlPolicy.strict() : modelUrlPolicy;
+    }
 
     @Override
     protected List<AiAgentRegisterVO> doApply(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
@@ -73,10 +89,16 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
             // 2.1 可能配置多个ChatModel，model_id -> ChatModel
             HashMap<String, OpenAiChatModel> openAiChatModels = new HashMap<>();
 
-            // 2.2 获取访问端点和api-key
+            // 2.2 获取访问端点和api-key；动态客户端模型在装配与实际请求阶段强制应用 URL 策略与禁重定向 HTTP 客户端
+            String appId = requestParameter.getAiAgentConfigTableVO().getAgentApp().getId();
+            boolean dynamicClient = appId != null && appId.startsWith("DYN-");
+            ModelUrlPolicy effectivePolicy = dynamicClient ? urlPolicy() : ModelUrlPolicy.forStaticOperatorConfig();
+
             AiApiArmoryNode.OpenAiEndpointConfig endpointConfig =
                     dynamicContext.getVal(DynamicContext.CONTEXT_KEY_OPEN_AI_API);
-            String baseUrl = endpointConfig.baseUrl();
+            String baseUrl = dynamicClient
+                    ? effectivePolicy.validateAndNormalize(endpointConfig.baseUrl())
+                    : endpointConfig.baseUrl();
             String apiKey = endpointConfig.apiKey();
 
             // 3. 装配多个model的配置
@@ -102,10 +124,9 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
                 AiAgentConfigTableVO.AgentModule.ChatModel.ChatModelConfig modelConfig = model.getModelConfig();
                 armoryOpenAiChatOptionsConfig(modelConfig, optionsBuilder);
 
-                // 4. 构建模型
-                OpenAiChatModel openAiChatModel = OpenAiChatModel.builder()
-                        .options(optionsBuilder.build())
-                        .build();
+                // 4. 构建模型（注入禁重定向与连接期 DNS 校验的安全 HTTP 客户端）
+                OpenAiChatOptions builtOptions = optionsBuilder.build();
+                OpenAiChatModel openAiChatModel = buildSafeOpenAiChatModel(builtOptions, effectivePolicy);
 
                 // 5. 放入map
                 openAiChatModels.put(model.getModelId(), openAiChatModel);
@@ -125,6 +146,28 @@ public class ChatModelArmoryNode extends AbstractArmorySupport {
     @Override
     protected StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> getNextIfNoEndNode(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         return agentArmoryNode;
+    }
+
+    static OpenAiChatModel buildSafeOpenAiChatModel(OpenAiChatOptions options, ModelUrlPolicy policy) {
+        Duration timeout = Objects.requireNonNullElse(options.getTimeout(), AbstractOpenAiOptions.DEFAULT_TIMEOUT);
+        SafeOpenAiHttpClient httpClient = new SafeOpenAiHttpClient(policy, timeout);
+        ClientOptions.Builder clientOptionsBuilder = ClientOptions.builder()
+                .httpClient(httpClient)
+                .baseUrl(options.getBaseUrl())
+                .timeout(timeout)
+                .maxRetries(options.getMaxRetries())
+                .putHeader("User-Agent", "spring-ai-openai");
+        if (options.getApiKey() != null && !options.getApiKey().isEmpty()) {
+            clientOptionsBuilder.apiKey(options.getApiKey());
+        } else {
+            clientOptionsBuilder.credential(BearerTokenCredential.create("no-api-key"));
+        }
+        ClientOptions clientOptions = clientOptionsBuilder.build();
+        return OpenAiChatModel.builder()
+                .openAiClient(new OpenAIClientImpl(clientOptions))
+                .openAiClientAsync(new OpenAIClientAsyncImpl(clientOptions))
+                .options(options)
+                .build();
     }
 
     private void armoryOpenAiChatOptionsSkill(List<AiAgentConfigTableVO.AgentModule.Skill> skills, List<ToolCallback> toolCallbacks) {
