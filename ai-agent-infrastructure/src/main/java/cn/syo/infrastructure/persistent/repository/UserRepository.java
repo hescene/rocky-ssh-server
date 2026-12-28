@@ -17,6 +17,7 @@ import org.redisson.api.RAtomicLong;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -34,6 +35,7 @@ public class UserRepository implements IUserRepository {
     static final String USER_ID_SEQ_KEY = "rocky:user:id:seq";
 
     private final AtomicLong fallbackSeq = new AtomicLong(USER_ID_BASE);
+    private final Clock clock;
 
     @Resource
     private IUserDao userDao;
@@ -49,6 +51,14 @@ public class UserRepository implements IUserRepository {
 
     @Autowired(required = false)
     private IRedisService redisService;
+
+    public UserRepository() {
+        this(Clock.systemDefaultZone());
+    }
+
+    UserRepository(Clock clock) {
+        this.clock = clock;
+    }
 
     @Override
     public UserEntity queryUserByUsername(String username) {
@@ -79,10 +89,14 @@ public class UserRepository implements IUserRepository {
 
     @Override
     public Long findUserByActivatedRefreshToken(String refreshTokenHash) {
-        UserRefreshToken userRefreshToken =  userRefreshTokenDao.queryUserRefreshTokenByTokenHash(refreshTokenHash);
-        return (userRefreshToken != null && userRefreshToken.getRevoked() != null && userRefreshToken.getRevoked() == 0) ?
-                userRefreshToken.getUserId() :
-                null;
+        UserRefreshToken token = userRefreshTokenDao.queryUserRefreshTokenByTokenHash(refreshTokenHash);
+        if (token == null || token.getRevoked() == null || token.getRevoked() != 0) {
+            return null;
+        }
+        if (token.getExpiresAt() == null || !token.getExpiresAt().isAfter(LocalDateTime.now(clock))) {
+            return null;
+        }
+        return token.getUserId();
     }
 
     @Override

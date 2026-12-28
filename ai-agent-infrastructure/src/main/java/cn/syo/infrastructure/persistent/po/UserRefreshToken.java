@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 /**
@@ -33,9 +34,9 @@ public class UserRefreshToken {
     private String tokenHash;
 
     /**
-     * 过期时间
+     * 与签发和写入时的 LocalDateTime 保持一致，避免 JDBC 读取时额外转换时区。
      */
-    private Date expiresAt;
+    private LocalDateTime expiresAt;
 
     /**
      * 凭证吊销软标记：0-有效，1-无效
