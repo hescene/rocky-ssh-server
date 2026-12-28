@@ -63,6 +63,11 @@ class UserAuthServiceRegisterIdTest {
             public void revokeRefreshToken(String refreshTokenHash) {}
 
             @Override
+            public boolean tryConsumeRefreshToken(Long userId, String refreshTokenHash) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
             public Long findUserByActivatedRefreshToken(String refreshTokenHash) {
                 return null;
             }

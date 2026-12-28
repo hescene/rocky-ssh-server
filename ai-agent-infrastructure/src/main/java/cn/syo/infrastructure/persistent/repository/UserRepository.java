@@ -88,6 +88,11 @@ public class UserRepository implements IUserRepository {
     }
 
     @Override
+    public boolean tryConsumeRefreshToken(Long userId, String refreshTokenHash) {
+        return userRefreshTokenDao.consumeRefreshToken(userId, refreshTokenHash, LocalDateTime.now(clock)) == 1;
+    }
+
+    @Override
     public Long findUserByActivatedRefreshToken(String refreshTokenHash) {
         UserRefreshToken token = userRefreshTokenDao.queryUserRefreshTokenByTokenHash(refreshTokenHash);
         if (token == null || token.getRevoked() == null || token.getRevoked() != 0) {

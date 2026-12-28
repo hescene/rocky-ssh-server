@@ -37,6 +37,15 @@
         WHERE token_hash=#{token_hash}
     </update>
 
+    <update id="consumeRefreshToken">
+        UPDATE user_refresh_token
+        SET revoked = 1
+        WHERE token_hash = #{token_hash}
+          AND user_id = #{user_id}
+          AND revoked = 0
+          AND expires_at &gt; #{now}
+    </update>
+
     <select id="queryUserRefreshTokenByTokenHash" resultMap="ResultMap">
         SELECT id, user_id, token_hash, expires_at, revoked, create_time, update_time
         FROM user_refresh_token

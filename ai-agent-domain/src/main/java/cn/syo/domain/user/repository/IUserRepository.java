@@ -42,6 +42,11 @@ public interface IUserRepository {
     void revokeRefreshToken(String refreshTokenHash);
 
     /**
+     * 刷新时原子地作废该用户仍有效的旧令牌。仅成功作废一条记录时允许签发新令牌。
+     */
+    boolean tryConsumeRefreshToken(Long userId, String refreshTokenHash);
+
+    /**
      * 根据激活的refreshTokenHash查询用户ID
      * @param refreshTokenHash refreshTokenHash
      * @return userId
