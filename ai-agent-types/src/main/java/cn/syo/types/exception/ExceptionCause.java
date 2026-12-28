@@ -11,6 +11,7 @@ public enum ExceptionCause {
 
     // 通用
     INVALID_VALUE_ERROR("100", "无效值错误"),
+    MODEL_URL_NOT_ALLOWED("101", "模型服务地址不合法或不允许访问"),
 
     // 登录
     AUTH_SERVICE_ERROR("200", "认证服务出错"),

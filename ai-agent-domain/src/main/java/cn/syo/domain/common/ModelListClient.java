@@ -1,32 +1,37 @@
 package cn.syo.domain.common;
 
+import cn.syo.types.exception.AppException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 import java.io.IOException;
+import java.net.Proxy;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
  * 根据 baseUrl + apiKey 拉取提供商的模型列表。
  * 兼容 OpenAI 协议、Anthropic、Gemini、Ollama /api/tags 四种响应形状。
+ * 所有请求均禁止 HTTP/HTTPS 重定向，并经由 ModelUrlPolicy 在连接期校验解析后的 IP（防 SSRF / DNS 重绑定）。
  */
 public final class ModelListClient {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /** HttpClient 线程安全，全局复用一个 */
-    private static final HttpClient HTTP = HttpClient.newBuilder()
+    private static final OkHttpClient BASE_HTTP = new OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
     public enum AuthStyle {
@@ -67,33 +72,60 @@ public final class ModelListClient {
 
     private ModelListClient() {}
 
-    /** 默认：OpenAI 协议、15s 超时 */
+    /** 默认：OpenAI 协议、15s 超时、默认严格地址策略 */
     public static List<ModelInfo> list(String baseUrl, String apiKey) {
-        return list(baseUrl, apiKey, AuthStyle.BEARER, Duration.ofSeconds(15));
+        return list(baseUrl, apiKey, AuthStyle.BEARER, Duration.ofSeconds(15), ModelUrlPolicy.strict());
+    }
+
+    /** 兼容旧签名：使用默认严格地址策略 */
+    public static List<ModelInfo> list(String baseUrl, String apiKey, AuthStyle style, Duration timeout) {
+        return list(baseUrl, apiKey, style, timeout, ModelUrlPolicy.strict());
     }
 
     /**
      * 拉取模型列表。会按需尝试 {@code /models}、{@code /v1/models} 等候选路径。
+     * 地址违反安全策略或发生 3xx 重定向时直接抛出 {@link AppException}，绝不降级吞掉。
      *
      * @param baseUrl 厂商 base url，可带或不带版本段（/v1、/v4、/compatible-mode/v1 …）
      * @param apiKey  可为 null（本地模型）
      */
-    public static List<ModelInfo> list(String baseUrl, String apiKey, AuthStyle style, Duration timeout) {
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new IllegalArgumentException("baseUrl 不能为空");
-        }
-        String base = normalizeBase(baseUrl);
+    public static List<ModelInfo> list(
+            String baseUrl,
+            String apiKey,
+            AuthStyle style,
+            Duration timeout,
+            ModelUrlPolicy policy) {
+        ModelUrlPolicy effectivePolicy = policy == null ? ModelUrlPolicy.strict() : policy;
+        Duration effectiveTimeout = timeout == null ? Duration.ofSeconds(15) : timeout;
+        String base = effectivePolicy.validateAndNormalize(baseUrl);
         List<String> candidates = candidates(base, style);
         List<String> failures = new ArrayList<>();
 
+        OkHttpClient.Builder clientBuilder = BASE_HTTP.newBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .dns(effectivePolicy::resolveAndValidateForConnect)
+                .callTimeout(effectiveTimeout)
+                .readTimeout(effectiveTimeout)
+                .writeTimeout(effectiveTimeout);
+        if (!effectivePolicy.isAllowSystemProxy()) {
+            clientBuilder.proxy(Proxy.NO_PROXY);
+        }
+        OkHttpClient client = clientBuilder.build();
+
         for (String url : candidates) {
-            HttpRequest request = buildRequest(url, apiKey, style, timeout);
-            try {
-                HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-                int code = response.statusCode();
+            Request request = buildRequest(url, apiKey, style);
+            try (Response response = client.newCall(request).execute()) {
+                int code = response.code();
+                if (code >= 300 && code < 400) {
+                    ModelUrlPolicy.rejectRedirect(code);
+                }
+
+                ResponseBody responseBody = response.body();
+                String body = responseBody != null ? responseBody.string() : "";
 
                 if (code == 200) {
-                    return parse(response.body());
+                    return parse(body);
                 }
                 if (code == 404 || code == 405) {           // 这个路径不存在，换下一个
                     failures.add(url + " -> " + code);
@@ -101,30 +133,17 @@ public final class ModelListClient {
                 }
                 // 401/403/429/5xx：换路径也没用，直接抛
                 throw new ModelListException(
-                        "查询模型列表失败: HTTP " + code + " @ " + url, code, response.body());
+                        "查询模型列表失败: HTTP " + code + " @ " + url, code, body);
+            } catch (ModelUrlPolicy.DisallowedHostException e) {
+                throw e.policyException();
             } catch (IOException e) {
                 failures.add(url + " -> " + e.getMessage());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new ModelListException("查询模型列表被中断 @ " + url, -1, null);
             }
         }
         throw new ModelListException("所有候选路径均失败: " + failures, -1, null);
     }
 
     // ---------------------------------------------------------------- 内部实现
-
-    /** 去尾部斜杠；顺手补 scheme */
-    private static String normalizeBase(String baseUrl) {
-        String base = baseUrl.trim();
-        if (!base.startsWith("http://") && !base.startsWith("https://")) {
-            base = "https://" + base;
-        }
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        return base;
-    }
 
     private static List<String> candidates(String base, AuthStyle style) {
         if (style == AuthStyle.GEMINI) {
@@ -146,11 +165,12 @@ public final class ModelListClient {
         return last.matches("v\\d+[a-z0-9]*");          // v1 / v4 / v1beta
     }
 
-    private static HttpRequest buildRequest(String url, String apiKey, AuthStyle style, Duration timeout) {
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
-                .timeout(timeout)
+    private static Request buildRequest(String url, String apiKey, AuthStyle style) {
+        Objects.requireNonNull(style, "style 不能为 null");
+        Request.Builder builder = new Request.Builder()
+                .url(url)
                 .header("Accept", "application/json")
-                .GET();
+                .get();
 
         if (apiKey != null && !apiKey.isBlank()) {
             switch (style) {

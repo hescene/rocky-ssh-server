@@ -32,18 +32,11 @@ public class UserAuthFilter extends OncePerRequestFilter {
 
     private static final String PREFIX = "/ai-agent/api/v1";
 
-    // 所有请求放行的路径
+    // 仅登录/注册/刷新令牌放行；其余业务接口（含模型配置与切换）一律要求携带有效登录令牌
     private static final Set<String> REQ_WHITE_LIST = Set.of(
             "/ai-agent/api/v1/auth/login",
             "/ai-agent/api/v1/auth/register",
             "/ai-agent/api/v1/auth/refresh_token"
-    );
-
-    // 可携带Token也可不携带Token的路径，但是携带了Token就得解析
-    private static final Set<String> ONLY_CLIENT_REQ_WHITE_LIST = Set.of(
-            "/ai-agent/api/v1/update_client_agent_config",
-            "/ai-agent/api/v1/get_client_agent_models",
-            "/ai-agent/api/v1/client_select_agent_model"
     );
 
     @Resource
@@ -58,7 +51,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
 
-        // 非业务接口、白名单接口、预检请求字节放心
+        // 非业务接口、白名单接口、预检请求直接放行
         if (!path.startsWith(PREFIX)
         || REQ_WHITE_LIST.contains(path)
         || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
@@ -71,14 +64,11 @@ public class UserAuthFilter extends OncePerRequestFilter {
         String token = head != null && head.startsWith("Bearer ") ?
                 head.substring(7).trim() : null;
 
-        // 未携带 token：按匿名请求放行，不做用户绑定
-        if ((token == null || token.isEmpty())
-            && ONLY_CLIENT_REQ_WHITE_LIST.contains(path)) {
-            filterChain.doFilter(request, response);
+        // 校验令牌，未携带或无效均返回 401
+        if (token == null || token.isEmpty()) {
+            writeUnauthorized(response);
             return ;
         }
-
-        // 携带了 token 就校验，校验失败返回认证失败
         var principal = jwtTokenService.verify(token);
         if (principal.isEmpty()) {
             writeUnauthorized(response);
