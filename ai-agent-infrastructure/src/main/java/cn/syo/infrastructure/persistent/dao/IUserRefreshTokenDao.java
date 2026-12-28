@@ -38,6 +38,10 @@ public interface IUserRefreshTokenDao {
      */
     void revokeRefreshToken(@Param("token_hash") String refreshTokenHash);
 
+    int consumeRefreshToken(@Param("user_id") Long userId,
+                            @Param("token_hash") String refreshTokenHash,
+                            @Param("now") LocalDateTime now);
+
     /**
      * 根据TokenHash查询UserRefreshToken
      * @param refreshTokenHash refreshTokenHash

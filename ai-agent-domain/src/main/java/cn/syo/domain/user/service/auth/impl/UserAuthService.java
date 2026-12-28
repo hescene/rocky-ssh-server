@@ -13,6 +13,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -62,6 +64,8 @@ public class UserAuthService implements IUserAuthService {
         return issuePair(userEntity);
     }
 
+    @Override
+    @Transactional
     public AuthResultDTO refresh(String refreshToken, String clientId) {
         if (StringUtils.isEmpty(refreshToken)) {
             throw new AppException(TOKEN_EXPIRES_ERROR);
@@ -81,8 +85,10 @@ public class UserAuthService implements IUserAuthService {
             throw new AppException(USER_ACCOUNT_DISABLE);
         }
 
-        // 有效者刷新AccessToken
-        userRepository.revokeRefreshToken(refreshTokenHash);
+        // 并发请求可能都通过了查询，只有成功作废旧令牌的请求才能继续签发。
+        if (!userRepository.tryConsumeRefreshToken(userId, refreshTokenHash)) {
+            throw new AppException(TOKEN_EXPIRES_ERROR);
+        }
         if (!StringUtils.isEmpty(clientId)) {
             userRepository.touchDevice(userId, clientId);
         }
