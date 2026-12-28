@@ -3,6 +3,7 @@ package cn.syo.domain.common;
 import cn.syo.types.exception.AppException;
 import cn.syo.types.exception.ExceptionCause;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.env.StandardEnvironment;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -10,7 +11,9 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModelUrlPolicyTest {
 
@@ -144,5 +147,41 @@ class ModelUrlPolicyTest {
         }) {
             assertThrows(AppException.class, () -> policy.validateRelativePath(bad, "completionsPath"), "expected reject: " + bad);
         }
+    }
+
+    @Test
+    void fakeIpDomainResolutionAllowedOnlyWhenEnabledWhileStillBlockingIpLiteralsAndLocalPrivate() {
+        ModelUrlPolicy.DnsResolver dns = host -> resolveFromMap(Map.of(
+                "api.deepseek.com", new String[]{"198.18.0.22"},
+                "198.18.0.22", new String[]{"198.18.0.22"},
+                "127.0.0.1", new String[]{"127.0.0.1"},
+                "mixed-fake.example.com", new String[]{"198.18.0.22", "127.0.0.1"}
+        ), host);
+
+        // 1. 严格/生产模式默认拒绝 Fake-IP（并给出明确提示）
+        ModelUrlPolicy strict = new ModelUrlPolicy(false, Set.of(), false, false, dns);
+        AppException strictEx = assertThrows(AppException.class,
+                () -> strict.validateAndNormalize("https://api.deepseek.com/v1"));
+        assertEquals(ExceptionCause.MODEL_URL_NOT_ALLOWED.code(), strictEx.getCode());
+        assertTrue(strictEx.getInfo().contains("198.18.0.0/15"));
+
+        // 2. 开启 allowFakeIp（dev 默认）：允许公网域名解析命中 198.18.0.0/15，但仍拒绝直接填 IP 字面量、localhost 与混杂私网 IP
+        ModelUrlPolicy devLike = new ModelUrlPolicy(false, Set.of(), false, true, dns);
+        assertEquals("https://api.deepseek.com/v1", devLike.validateAndNormalize("https://api.deepseek.com/v1/"));
+        assertThrows(AppException.class, () -> devLike.validateAndNormalize("http://198.18.0.22/v1"));
+        assertThrows(AppException.class, () -> devLike.validateAndNormalize("http://localhost:8080/v1"));
+        assertThrows(AppException.class, () -> devLike.validateAndNormalize("http://127.0.0.1:8080/v1"));
+        assertThrows(AppException.class, () -> devLike.validateAndNormalize("https://mixed-fake.example.com/v1"));
+
+        // 3. Profile 推导：dev 默认放行 Fake-IP，prod 默认关闭，显式配置优先
+        StandardEnvironment devEnv = new StandardEnvironment();
+        devEnv.setActiveProfiles("dev");
+        assertTrue(ModelUrlPolicy.resolveAllowFakeIp(null, devEnv));
+        assertFalse(ModelUrlPolicy.resolveAllowFakeIp(false, devEnv));
+
+        StandardEnvironment prodEnv = new StandardEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        assertFalse(ModelUrlPolicy.resolveAllowFakeIp(null, prodEnv));
+        assertTrue(ModelUrlPolicy.resolveAllowFakeIp(true, prodEnv));
     }
 }
