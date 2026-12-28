@@ -4,6 +4,7 @@ import cn.syo.types.exception.AppException;
 import cn.syo.types.exception.ExceptionCause;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.net.Inet4Address;
@@ -61,29 +62,47 @@ public class ModelUrlPolicy {
             "ip6-loopback"
     );
 
-    private static final ModelUrlPolicy STRICT_DEFAULT = new ModelUrlPolicy(false, Set.of(), false, InetAddress::getAllByName);
+    private static final ModelUrlPolicy STRICT_DEFAULT = new ModelUrlPolicy(false, Set.of(), false, false, InetAddress::getAllByName);
 
     private final boolean allowPrivateAddresses;
     private final Set<String> allowedHosts;
     private final boolean allowSystemProxy;
+    private final boolean allowFakeIp;
     private final DnsResolver dnsResolver;
 
     @Autowired
     public ModelUrlPolicy(
             @Value("${app.model-url.allow-private-addresses:false}") boolean allowPrivateAddresses,
             @Value("${app.model-url.allowed-hosts:}") String allowedHostsCsv,
-            @Value("${app.model-url.allow-system-proxy:false}") boolean allowSystemProxy) {
-        this(allowPrivateAddresses, parseAllowedHosts(allowedHostsCsv), allowSystemProxy, InetAddress::getAllByName);
+            @Value("${app.model-url.allow-system-proxy:false}") boolean allowSystemProxy,
+            @Value("${app.model-url.allow-fake-ip:#{null}}") Boolean allowFakeIp,
+            Environment environment) {
+        this(
+                allowPrivateAddresses,
+                parseAllowedHosts(allowedHostsCsv),
+                allowSystemProxy,
+                resolveAllowFakeIp(allowFakeIp, environment),
+                InetAddress::getAllByName);
     }
 
     public ModelUrlPolicy(boolean allowPrivateAddresses, Set<String> allowedHosts, DnsResolver dnsResolver) {
-        this(allowPrivateAddresses, allowedHosts, false, dnsResolver);
+        this(allowPrivateAddresses, allowedHosts, false, false, dnsResolver);
     }
 
     public ModelUrlPolicy(boolean allowPrivateAddresses, Set<String> allowedHosts, boolean allowSystemProxy, DnsResolver dnsResolver) {
+        this(allowPrivateAddresses, allowedHosts, allowSystemProxy, false, dnsResolver);
+    }
+
+    public ModelUrlPolicy(
+            boolean allowPrivateAddresses,
+            Set<String> allowedHosts,
+            boolean allowSystemProxy,
+            boolean allowFakeIp,
+            DnsResolver dnsResolver) {
         this.allowPrivateAddresses = allowPrivateAddresses;
         this.allowedHosts = normalizeAllowedHosts(allowedHosts);
         this.allowSystemProxy = allowSystemProxy;
+        this.allowFakeIp = allowFakeIp;
         this.dnsResolver = Objects.requireNonNull(dnsResolver, "dnsResolver 不能为 null");
     }
 
@@ -92,16 +111,16 @@ public class ModelUrlPolicy {
     }
 
     public static ModelUrlPolicy strict(DnsResolver dnsResolver) {
-        return new ModelUrlPolicy(false, Set.of(), false, dnsResolver);
+        return new ModelUrlPolicy(false, Set.of(), false, false, dnsResolver);
     }
 
     public static ModelUrlPolicy allowingPrivateAddresses() {
-        return new ModelUrlPolicy(true, Set.of(), false, InetAddress::getAllByName);
+        return new ModelUrlPolicy(true, Set.of(), false, true, InetAddress::getAllByName);
     }
 
-    /** 供服务端静态配置模型使用：允许内网地址与系统代理，但仍由 HTTP 客户端禁止 3xx 重定向与云元数据访问 */
+    /** 供服务端静态配置模型使用：允许内网地址、代理 Fake-IP 与系统代理，但仍由 HTTP 客户端禁止 3xx 重定向与云元数据访问 */
     public static ModelUrlPolicy forStaticOperatorConfig() {
-        return new ModelUrlPolicy(true, Set.of(), true, InetAddress::getAllByName);
+        return new ModelUrlPolicy(true, Set.of(), true, true, InetAddress::getAllByName);
     }
 
     public boolean isAllowPrivateAddresses() {
@@ -110,6 +129,25 @@ public class ModelUrlPolicy {
 
     public boolean isAllowSystemProxy() {
         return allowSystemProxy;
+    }
+
+    public boolean isAllowFakeIp() {
+        return allowFakeIp;
+    }
+
+    static boolean resolveAllowFakeIp(Boolean configured, Environment environment) {
+        if (configured != null) {
+            return configured;
+        }
+        if (environment == null) {
+            return false;
+        }
+        for (String profile : environment.getActiveProfiles()) {
+            if ("dev".equalsIgnoreCase(profile)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -205,13 +243,26 @@ public class ModelUrlPolicy {
             throw rejected("模型服务地址不允许访问本机或内网地址");
         }
 
+        boolean literalHost = isIpLiteral(host);
         List<InetAddress> addresses = resolveHost(host);
         for (InetAddress address : addresses) {
             if (isAlwaysBlockedMetadataAddress(address)) {
                 throw rejected("模型服务地址不允许访问云元数据服务");
             }
-            if (!allowPrivateAddresses && isDisallowedNonPublicAddress(address)) {
-                throw rejected("模型服务地址不允许访问本机或内网地址");
+            if (!allowPrivateAddresses) {
+                if (isFakeIpAddress(address)) {
+                    // 开发环境常见 Clash/Mihomo/Surge TUN Fake-IP（198.18.0.0/15）：仅允许公网域名解析命中，禁止直接填写该网段 IP 字面量
+                    if (allowFakeIp && !literalHost) {
+                        continue;
+                    }
+                    if (!literalHost) {
+                        throw rejected("模型服务地址解析为代理 Fake-IP 网段（198.18.0.0/15），当前策略不允许访问");
+                    }
+                    throw rejected("模型服务地址不允许访问本机或内网地址");
+                }
+                if (isDisallowedNonPublicAddress(address)) {
+                    throw rejected("模型服务地址不允许访问本机或内网地址");
+                }
             }
         }
         return addresses;
@@ -390,6 +441,54 @@ public class ModelUrlPolicy {
         if (b0 == 203 && b1 == 0 && b2 == 113) return true;        // 203.0.113.0/24
         if (b0 >= 224) return true;                                // 224.0.0.0/4 multicast & 240.0.0.0/4 reserved
         return false;
+    }
+
+    static boolean isFakeIpAddress(InetAddress address) {
+        byte[] bytes = address.getAddress();
+        byte[] ipv4 = extractIpv4Bytes(address, bytes);
+        if (ipv4 == null) {
+            return false;
+        }
+        int b0 = ipv4[0] & 0xFF;
+        int b1 = ipv4[1] & 0xFF;
+        return b0 == 198 && (b1 == 18 || b1 == 19);
+    }
+
+    static boolean isIpLiteral(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        if (host.contains(":")) {
+            return true;
+        }
+        String[] parts = host.split("\\.", -1);
+        if (parts.length == 0) {
+            return false;
+        }
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                return false;
+            }
+            if (part.startsWith("0x") || part.startsWith("0X")) {
+                if (part.length() <= 2) {
+                    return false;
+                }
+                for (int i = 2; i < part.length(); i++) {
+                    char c = part.charAt(i);
+                    boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                    if (!hex) {
+                        return false;
+                    }
+                }
+            } else {
+                for (int i = 0; i < part.length(); i++) {
+                    if (!Character.isDigit(part.charAt(i))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean isPrivateHostname(String host) {
