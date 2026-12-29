@@ -43,7 +43,7 @@ public class LocalToolMcpCreateService implements IToolMcpCreateService {
                     toolCallbackArrayList.addAll(List.of(toolCallbacks));
                     log.info("✅ tool local mcp initialize {}", providerName);
                 } catch (Exception e) {
-                    log.info("❌ {} tool local mcp init fail: {}", providerName, e.getCause().toString());
+                    log.info("❌ {} tool local mcp init fail: {}", providerName, McpInitFailure.reason(e));
                 }
             } else {
                 log.info("⚠️ exist tool local mcp is null");

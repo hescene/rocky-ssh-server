@@ -78,7 +78,7 @@ public class SseToolMcpCreateService implements IToolMcpCreateService {
                     mcpSyncClients.add(mcpSyncClient);
                     log.info("✅ {} tool sse mcp init {}...", sseToolConfig.getName(), initialize);
                 } catch (Exception e) {
-                    log.info("❌ {} tool sse mcp init fail: {}", sseToolConfig.getName(), e.getCause().toString());
+                    log.info("❌ {} tool sse mcp init fail: {}", sseToolConfig.getName(), McpInitFailure.reason(e));
                 }
             } else {
                 log.info("⚠️ exist tool sse mcp is null...");
