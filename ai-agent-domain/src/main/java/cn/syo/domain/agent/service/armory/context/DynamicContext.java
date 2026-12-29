@@ -20,6 +20,8 @@ public class DynamicContext {
     public static final String CONTEXT_KEY_AGENT_WORKFLOW_INIT_SEQ = "context_key_agent_workflow_init_seq";
     public static final String CONTEXT_KEY_AGENT_WORKFLOW_INIT_CURRENT = "context_key_agent_workflow_init_current";
     private boolean firstVisitAgentWorkflowArmoryNode = true;
+    /** 本次装配的结束节点，走完该节点即停止 */
+    private Class<?> endArmoryClass;
 
     private final Map<String, Object> context = new HashMap<>();
 

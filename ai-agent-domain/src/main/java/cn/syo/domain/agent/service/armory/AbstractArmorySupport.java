@@ -5,7 +5,6 @@ import cn.syo.domain.agent.service.armory.tree.StrategyHandler;
 import cn.syo.domain.agent.model.entity.ArmoryCommandEntity;
 import cn.syo.domain.agent.model.valobj.AiAgentRegisterVO;
 import cn.syo.domain.agent.service.armory.context.DynamicContext;
-import cn.syo.domain.agent.service.armory.factory.DefaultArmoryFactory;
 import cn.syo.domain.agent.service.armory.node.RunnerArmoryNode;
 import cn.syo.domain.common.ApplicationContextVisitor;
 import org.slf4j.Logger;
@@ -40,9 +39,7 @@ public abstract class AbstractArmorySupport extends AbstractMultiThreadStrategyR
     @SuppressWarnings("all")
     public StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> get(ArmoryCommandEntity requestParameter, DynamicContext dynamicContext) throws Exception {
         log.info("\uD83D\uDD00 路由到下一个装配节点...");
-        Class clazz = DefaultArmoryFactory.endArmoryHandler();
-
-        if (clazz.isInstance(this)) {
+        if (dynamicContext.getEndArmoryClass().isInstance(this)) {
             return defaultStrategyHandler;
         }
         return getNextIfNoEndNode(requestParameter, dynamicContext);

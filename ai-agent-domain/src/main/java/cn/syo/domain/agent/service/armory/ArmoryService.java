@@ -35,11 +35,10 @@ public class ArmoryService implements IArmoryService {
 
             // 单个Agent App组装失败不影响其他Agent App继续组装
             try {
-                // 设置组装结束节点
-                DefaultArmoryFactory.setEndArmoryClass(ChatModelArmoryNode.class);
                 StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> handler =
                         defaultArmoryFactory.startArmoryHandler();
-                handler.apply(ArmoryCommandEntity.builder().aiAgentConfigTableVO(agentTable).build(), new DynamicContext());
+                handler.apply(ArmoryCommandEntity.builder().aiAgentConfigTableVO(agentTable).build(),
+                        contextEndingAt(ChatModelArmoryNode.class));
             } catch (Exception e) {
                 log.error("✅ 装配Agent App：{}失败, 失败原因: {}", agentTable.getAgentApp().getName(), e.getMessage());
             }
@@ -52,16 +51,13 @@ public class ArmoryService implements IArmoryService {
 
         log.info("🚀 开始动态装配Agent App：{}", dynamicSshAgentConfig.getAgentApp().getName());
         try {
-            // 设置组装结束节点
-            DefaultArmoryFactory.setEndArmoryClass(endArmoryClazz);
-
             // 从开始节点装配
             StrategyHandler<ArmoryCommandEntity, DynamicContext, List<AiAgentRegisterVO>> handler =
                     defaultArmoryFactory.startArmoryHandler();
 
-            // 创建上下文
+            // 创建上下文，结束节点随上下文传递
             handler.apply(ArmoryCommandEntity.builder().aiAgentConfigTableVO(dynamicSshAgentConfig).build(),
-                    new DynamicContext());
+                    contextEndingAt(endArmoryClazz));
         } catch (AppException e) {
             // 保留地址策略等已有的业务错误码。
             throw e;
@@ -75,5 +71,12 @@ public class ArmoryService implements IArmoryService {
             var failure = ExceptionCause.MODEL_ASSEMBLY_FAILED;
             throw new AppException(failure.code(), failure.msg(), e);
         }
+    }
+
+    /** 结束节点属于单次装配，启动装配和用户装配同时进行时互不影响 */
+    private static DynamicContext contextEndingAt(Class<?> endArmoryClass) {
+        DynamicContext context = new DynamicContext();
+        context.setEndArmoryClass(endArmoryClass);
+        return context;
     }
 }
