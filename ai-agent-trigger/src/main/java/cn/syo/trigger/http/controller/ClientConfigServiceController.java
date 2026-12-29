@@ -93,7 +93,7 @@ public class ClientConfigServiceController implements IClientConfigService {
                     .baseUrl(clientAgentConfigUpdateReqDTO.getBaseUrl())
                     .apiKey(clientAgentConfigUpdateReqDTO.getApiKey())
                     .completionsPath(clientAgentConfigUpdateReqDTO.getCompletionsPath())
-                    .embeddingsPath(clientAgentConfigUpdateReqDTO.getCompletionsPath())
+                    .embeddingsPath(clientAgentConfigUpdateReqDTO.getEmbeddingsPath())
                     .defaultModel(clientAgentConfigUpdateReqDTO.getDefaultModel())
                     .build();
             ClientAgentModelsDTO clientAgentModelsDTO = clientConfigManager.updateClientAgentConfig(clientAgentConfigDTO);
