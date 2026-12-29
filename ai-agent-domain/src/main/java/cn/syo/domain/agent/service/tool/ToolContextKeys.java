@@ -23,6 +23,10 @@ public final class ToolContextKeys {
 
     public static final String TURN_ID = "ai.agent.turnId";
 
+    /** 本轮显式选择的模型 ID，由用户事件 stateDelta 透传给单 Runner 的当前轮次 */
+    public static final String MODEL_ID = "ai.agent.modelId";
+    public static final String LABEL_MODEL_ID = "ai.agent.modelId";
+
     private ToolContextKeys() {
     }
 }

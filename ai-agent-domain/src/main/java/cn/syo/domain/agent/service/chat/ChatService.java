@@ -345,11 +345,15 @@ public class ChatService implements IChatService {
                 .setStreamingMode(RunConfig.StreamingMode.SSE)
                 .build();
 
-        // 6. ADK 把 stateDelta 记录在此次调用的 user 事件上，不能从共享会话状态读取上一次的终端。
+        // 6. ADK 把 stateDelta 记录在此次调用的 user 事件上，隔离本轮终端、轮次 ID 与显式模型选择
         String targetSessionKey = chatCommandEntity.getSessionKey();
-        Map<String, Object> turn = Map.of(ToolContextKeys.LABEL_SESSION_KEY,
-                targetSessionKey == null ? "" : targetSessionKey.trim(),
-                ToolContextKeys.TURN_ID, java.util.Objects.toString(chatCommandEntity.getTurnId(), ""));
+        Map<String, Object> turn = new HashMap<>();
+        turn.put(ToolContextKeys.LABEL_SESSION_KEY, targetSessionKey == null ? "" : targetSessionKey.trim());
+        turn.put(ToolContextKeys.TURN_ID, java.util.Objects.toString(chatCommandEntity.getTurnId(), ""));
+        String requestedModel = chatCommandEntity.getModelId();
+        if (requestedModel != null && !requestedModel.isBlank()) {
+            turn.put(ToolContextKeys.MODEL_ID, requestedModel.trim());
+        }
 
         // 7. 返回流式事件
         Flowable<Event> events = withTurnTracking(runner, sessionId, () ->

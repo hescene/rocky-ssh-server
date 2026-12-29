@@ -461,4 +461,81 @@ class MySpringAIOptionsTest {
                         && "adk_only_tool".equals(p.functionCall().get().name().orElse("")));
         assertTrue(hasFunctionCall);
     }
+
+    @Test
+    void overridesModelPerTurnOnlyWhenExplicitLabelPresentAndKeepsAcrossToolRounds(@TempDir Path dir) {
+        ToolCallback runCommand = dummyTool("run_command");
+        OpenAiChatOptions defaults = OpenAiChatOptions.builder()
+                .baseUrl("https://api.deepseek.com")
+                .apiKey("test-key")
+                .model("deepseek-v4-pro")
+                .toolCallbacks(List.of(runCommand))
+                .build();
+
+        List<String> seenModels = new ArrayList<>();
+        AtomicInteger callIndex = new AtomicInteger(0);
+        ChatModel multiTurnModel = new ChatModel() {
+            @Override
+            public ChatResponse call(Prompt prompt) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Flux<ChatResponse> stream(Prompt prompt) {
+                OpenAiChatOptions opts = assertInstanceOf(OpenAiChatOptions.class, prompt.getOptions());
+                seenModels.add(opts.getModel());
+                if (callIndex.getAndIncrement() == 0) {
+                    return Flux.just(new ChatResponse(List.of(new Generation(
+                            AssistantMessage.builder().content("")
+                                    .toolCalls(List.of(new AssistantMessage.ToolCall(
+                                            "call-m1", "function", "run_command", "{}")))
+                                    .build()))));
+                }
+                return Flux.just(new ChatResponse(List.of(new Generation(new AssistantMessage("done")))));
+            }
+
+            @Override
+            public ChatOptions getOptions() {
+                return defaults;
+            }
+        };
+
+        MySpringAI llm = new MySpringAI(multiTurnModel, "openai");
+
+        // 1. 显式指定模型（含工具回传两轮请求）：两轮都使用 deepseek-reasoner
+        LlmRequest turn1 = LlmRequest.builder()
+                .model("openai")
+                .contents(List.of(Content.fromParts(Part.fromText("check"))))
+                .config(GenerateContentConfig.builder()
+                        .labels(Map.of(
+                                WorkspaceRegistry.LABEL_KEY, dir.toString(),
+                                ToolContextKeys.LABEL_MODEL_ID, "deepseek-reasoner"))
+                        .build())
+                .build();
+        llm.generateContent(turn1, true).toList().blockingGet();
+
+        // 2. 未显式指定模型，即便 LlmRequest.model 为 ADK 默认值 "openai"，也保持服务商默认模型 deepseek-v4-pro
+        LlmRequest turn2 = LlmRequest.builder()
+                .model("openai")
+                .contents(List.of(Content.fromParts(Part.fromText("default"))))
+                .config(GenerateContentConfig.builder()
+                        .labels(Map.of(WorkspaceRegistry.LABEL_KEY, dir.toString()))
+                        .build())
+                .build();
+        llm.generateContent(turn2, true).toList().blockingGet();
+
+        // 3. 切到另一个模型：单 Runner 轻量切换为 deepseek-chat
+        LlmRequest turn3 = LlmRequest.builder()
+                .model("openai")
+                .contents(List.of(Content.fromParts(Part.fromText("fast"))))
+                .config(GenerateContentConfig.builder()
+                        .labels(Map.of(
+                                WorkspaceRegistry.LABEL_KEY, dir.toString(),
+                                ToolContextKeys.LABEL_MODEL_ID, "deepseek-chat"))
+                        .build())
+                .build();
+        llm.generateContent(turn3, true).toList().blockingGet();
+
+        assertEquals(List.of("deepseek-reasoner", "deepseek-reasoner", "deepseek-v4-pro", "deepseek-chat"), seenModels);
+    }
 }

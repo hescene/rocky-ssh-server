@@ -33,7 +33,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClientModelSelectionTest {
-    private static final String TARGET = "DYN-app-device-42-agent-new";
+    private static final String TARGET = "DYN-app-device-42-agent";
     private final Class<?> originalEnd = DefaultArmoryFactory.endArmoryHandler();
     private final GenericApplicationContext context = new GenericApplicationContext();
     private final ApplicationContextVisitor visitor = new ApplicationContextVisitor();
@@ -98,6 +98,63 @@ class ClientModelSelectionTest {
     }
 
     @Test
+    void switchingModelsReusesSingleRunnerWithoutReassembly() {
+        assemble = (command, state) -> {
+            assertEquals("DYN-app-device-42", command.getAiAgentConfigTableVO().getAgentApp().getId());
+            assertEquals("agent", command.getAiAgentConfigTableVO().getAgentModule().getAgents().get(0).getAgentId());
+            var runner = new InMemoryRunner(LlmAgent.builder().name("test_agent").model("test").build(), "app");
+            var registration = AiAgentRegisterVO.builder().runner(runner).build();
+            visitor.registerBean(TARGET, AiAgentRegisterVO.class, registration);
+            return List.of(registration);
+        };
+
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-chat").getData());
+        assertEquals(1, attempts);
+        assertEquals("deepseek-chat", config.getDefaultModel());
+
+        // 切换到其他模型时复用同一个单 Runner，不重新触发装配
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-reasoner").getData());
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-v4-pro").getData());
+        assertEquals(1, attempts);
+        assertEquals("deepseek-v4-pro", config.getDefaultModel());
+
+        // 模拟服务商/BaseUrl/ApiKey 变更后旧 Runner 被移除，再次选择时重新装配单 Runner
+        visitor.remove(TARGET);
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-v4-pro").getData());
+        assertEquals(2, attempts);
+    }
+
+    @Test
+    void dynamicSingleRunnerClearsStaticModelSamplingOverridesWithoutMutatingTemplate() {
+        var staticTemplate = controllerStaticTemplate();
+        var staticModelConfig = new AgentModule.ChatModel.ChatModelConfig();
+        staticModelConfig.setTemperature(0.7);
+        staticModelConfig.setTopP(0.9);
+        staticModelConfig.setMaxTokens(4096);
+        staticTemplate.getAgentModule().getModels().get(0).setModelConfig(staticModelConfig);
+
+        assemble = (command, state) -> {
+            var dynamicModel = command.getAiAgentConfigTableVO().getAgentModule().getModels().get(0);
+            assertEquals("auto", dynamicModel.getModelName());
+            assertNull(dynamicModel.getModelConfig(), "动态客户端模型不应继承静态模板的 temperature/topP/maxTokens");
+            var runner = new InMemoryRunner(LlmAgent.builder().name("test_agent").model("test").build(), "app");
+            var registration = AiAgentRegisterVO.builder().runner(runner).build();
+            visitor.registerBean(TARGET, AiAgentRegisterVO.class, registration);
+            return List.of(registration);
+        };
+
+        config = ClientAgentConfigEntity.builder()
+                .baseUrl("https://models.example.org")
+                .defaultModel("auto")
+                .build();
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "auto").getData());
+        assertEquals(1, attempts);
+        // 静态模板本身的采样配置未被改动
+        assertSame(staticModelConfig, staticTemplate.getAgentModule().getModels().get(0).getModelConfig());
+        assertEquals(0.7, staticTemplate.getAgentModule().getModels().get(0).getModelConfig().getTemperature());
+    }
+
+    @Test
     void missingOrEmptyRunnerCannotPassAsReady() {
         assemble = (command, state) -> List.of();
         assertFailed(select());
@@ -134,6 +191,17 @@ class ClientModelSelectionTest {
 
     private Response<Boolean> select() {
         return controller.clientSelectAgentModel("app", "device", "new");
+    }
+
+    private AiAgentConfigTableVO controllerStaticTemplate() {
+        try {
+            var field = controller.getClass().getDeclaredField("aiAgentAutoConfigProperty");
+            field.setAccessible(true);
+            var property = (AiAgentAutoConfigProperty) field.get(controller);
+            return property.getTables().get("app");
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static AiAgentAutoConfigProperty template() {

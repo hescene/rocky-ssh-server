@@ -36,6 +36,9 @@ public class ChatCommandEntity {
     // client id
     private String clientId;
 
+    // 本轮显式选择的模型 ID；为空时沿用 Runner 默认模型
+    private String modelId;
+
     // 工作目录，绝对路径；为空时使用默认目录
     private String workDir;
 

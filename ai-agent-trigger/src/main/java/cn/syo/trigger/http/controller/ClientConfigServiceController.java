@@ -143,6 +143,10 @@ public class ClientConfigServiceController implements IClientConfigService {
     @RequestMapping(value = "client_select_agent_model", method = RequestMethod.PUT)
     public Response<Boolean> clientSelectAgentModel(@RequestParam String appId, @RequestParam String clientId, @RequestParam String model) {
         clientId = ClientIdentity.required(clientId);
+        String trimmedModel = model == null ? "" : model.trim();
+        if (!StringUtils.hasText(trimmedModel)) {
+            return Response.fail(INVALID_VALUE_ERROR.code(), INVALID_VALUE_ERROR.msg());
+        }
 
         // 服务重启后配置可能丢失，保留客户端据此重新上报配置的约定。
         ClientAgentConfigEntity clientAgentConfig = clientConfigManager.getClientAgentConfig(clientId);
@@ -150,16 +154,22 @@ public class ClientConfigServiceController implements IClientConfigService {
             return Response.ok(false);
         }
 
-        // 原静态数据拷贝构建动态数据
+        // 先查静态模板元数据定位单 Runner Bean 名称，命中缓存时跳过深拷贝与重装配
         AiAgentConfigTableVO staticAiAgentConfigTable = aiAgentAutoConfigProperty.getTables().get(appId);
-        AiAgentConfigTableVO dynamicAiAgentConfigTable = DeepCopyUtil.copy(staticAiAgentConfigTable, AiAgentConfigTableVO.class);
+        if (staticAiAgentConfigTable == null
+                || staticAiAgentConfigTable.getAgentApp() == null
+                || staticAiAgentConfigTable.getAgentModule() == null
+                || staticAiAgentConfigTable.getAgentModule().getAgents() == null
+                || staticAiAgentConfigTable.getAgentModule().getAgents().isEmpty()) {
+            return Response.ok(false);
+        }
 
-        // 获取目标 Runner Bean 名称
-        String originalAppId = dynamicAiAgentConfigTable.getAgentApp().getId();
-        String originalAppName = dynamicAiAgentConfigTable.getAgentApp().getName();
-        String originalAgentId = dynamicAiAgentConfigTable.getAgentModule().getAgents().get(0).getAgentId();
-        String originalAgentName = dynamicAiAgentConfigTable.getAgentModule().getAgents().get(0).getAgentName();
-        String targetRegisteredBeanName = "DYN-" + originalAppId + "-" + clientId + "-" + originalAgentId + "-" + model;
+        String originalAppId = staticAiAgentConfigTable.getAgentApp().getId();
+        String originalAppName = staticAiAgentConfigTable.getAgentApp().getName();
+        String originalAgentId = staticAiAgentConfigTable.getAgentModule().getAgents().get(0).getAgentId();
+        String originalAgentName = staticAiAgentConfigTable.getAgentModule().getAgents().get(0).getAgentName();
+        // 单 Runner 键：按应用 + 客户端身份复用同一 Runner，切模型仅轻量切换，不重建 Runner
+        String targetRegisteredBeanName = "DYN-" + originalAppId + "-" + clientId + "-" + originalAgentId;
 
         // 构建动态 Runner Bean 的约束
         if (!originalAgentId.equalsIgnoreCase(originalAgentName) && !originalAppId.equalsIgnoreCase(originalAppName)) {
@@ -171,6 +181,7 @@ public class ClientConfigServiceController implements IClientConfigService {
         }
 
         if (!runnerReady(targetRegisteredBeanName)) {
+            AiAgentConfigTableVO dynamicAiAgentConfigTable = DeepCopyUtil.copy(staticAiAgentConfigTable, AiAgentConfigTableVO.class);
 
             // appId变为 -> {DYN - appId - clientId}
             dynamicAiAgentConfigTable.getAgentApp().setId("DYN-" + originalAppId + "-" + clientId);
@@ -185,19 +196,27 @@ public class ClientConfigServiceController implements IClientConfigService {
             AiAgentConfigTableVO.AgentModule.AiApi aiApi = dynamicAiAgentConfigTable.getAgentModule().getAiApi();
             aiApi.setBaseUrl(safeBaseUrl);
             aiApi.setApiKey(clientAgentConfig.getApiKey());
+            if (StringUtils.hasText(clientAgentConfig.getCompletionsPath())) {
+                aiApi.setCompletionsPath(clientAgentConfig.getCompletionsPath().trim());
+            }
 
-            // 保持第一个ChatModel为更新的ChatModel
+            // 单 Runner 使用当前默认模型作为基础模型，具体轮次通过请求参数中的 modelId 动态覆盖
+            String baseModel = StringUtils.hasText(clientAgentConfig.getDefaultModel())
+                    ? clientAgentConfig.getDefaultModel().trim()
+                    : trimmedModel;
             List<AiAgentConfigTableVO.AgentModule.ChatModel> models = dynamicAiAgentConfigTable.getAgentModule().getModels();
             AiAgentConfigTableVO.AgentModule.ChatModel newChatModel = models.get(0);
-            newChatModel.setModelId(model);
-            newChatModel.setModelName(model);
+            newChatModel.setModelId(baseModel);
+            newChatModel.setModelName(baseModel);
+            // 动态客户端不继承静态模板的 temperature/topP/maxTokens 覆盖，避免 auto 或推理模型因不支持采样参数返回 400
+            newChatModel.setModelConfig(null);
             models.clear();
             models.add(newChatModel);
 
-            // AgentId变为 -> {AgentId - ModelId}
+            // 单 Runner 保持原 AgentId（不拼接 model 后缀），与 SshChatServiceAdapter 查表键一致
             List<AiAgentConfigTableVO.AgentModule.Agent> agents = dynamicAiAgentConfigTable.getAgentModule().getAgents();
-            agents.get(0).setAgentId(agents.get(0).getAgentId() + "-" + model);
-            agents.get(0).setAgentModelId(model);
+            agents.get(0).setAgentId(originalAgentId);
+            agents.get(0).setAgentModelId(baseModel);
 
             try {
                 armoryService.dynamicArmoryClientAgents(dynamicAiAgentConfigTable, RunnerArmoryNode.class);
@@ -208,11 +227,11 @@ public class ClientConfigServiceController implements IClientConfigService {
                 log.error("动态装配结束后未找到可用的目标 Runner，应用={}", originalAppId);
                 return Response.fail(MODEL_ASSEMBLY_FAILED.code(), MODEL_ASSEMBLY_FAILED.msg());
             }
-            log.info("动态装配 Agent 成功，应用={}", originalAppId);
+            log.info("动态装配单 Runner 成功，应用={}", originalAppId);
         }
 
         // 装配失败时保留原来的默认模型。
-        return Response.ok(clientConfigManager.updateClientAgentDefaultModel(clientId, model));
+        return Response.ok(clientConfigManager.updateClientAgentDefaultModel(clientId, trimmedModel));
     }
 
     private boolean runnerReady(String beanName) {
