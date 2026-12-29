@@ -166,7 +166,7 @@ sequenceDiagram
 | 客户端能力 | `GET /get_client_agent_capabilities`、`POST /update_client_agent_capabilities` | 查询或保存工具、MCP 和 Skill 配置 |
 | 工具通道票据 | `POST /ws_ticket` | 需要登录，查询参数传 `clientId`，`data` 为 30 秒一次性票据 |
 | 聊天与会话 | `POST /stream_chat`、`POST /query_client_session`、`DELETE /remove_client_session` | 流式聊天需传 `stream: true`，执行远程命令还需传 `sessionKey` 和唯一的 `turnId` |
-| 文件与目录 | `POST /upload_file`、`GET /query_directories` | 文件上传使用 `multipart/form-data`，目录查询针对服务端文件系统 |
+| 文件 | `POST /upload_file` | 文件上传使用 `multipart/form-data` |
 
 ## 验证与排查
 
@@ -966,7 +966,7 @@ return List.of(builder.build());
 
 #### 4. 目录浏览接口
 
-`GET /ai-agent/api/v1/query_directories?path=...` 返回当前目录的子目录列表，供前端选择工作目录。
+`GET /ai-agent/api/v1/query_directories` 曾用于浏览服务端目录，已在第 32 项移除，避免登录用户查看服务器目录结构。
 
 #### 5. 流式结束原因
 

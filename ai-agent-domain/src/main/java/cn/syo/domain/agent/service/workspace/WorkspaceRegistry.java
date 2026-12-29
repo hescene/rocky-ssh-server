@@ -5,15 +5,10 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -34,8 +29,6 @@ public class WorkspaceRegistry {
 
     /** 默认工作目录名，位于当前系统用户目录下 */
     public static final String DEFAULT_DIR_NAME = "rocky-ssh-server-workspace";
-
-    private static final int MAX_DIR_ENTRIES = 500;
 
     private final ConcurrentMap<String, Path> sessionWorkspaces = new ConcurrentHashMap<>();
 
@@ -109,62 +102,5 @@ public class WorkspaceRegistry {
             }
         }
         return defaultRoot();
-    }
-
-    /**
-     * 解析目录浏览的起始目录，path 为空时从用户主目录开始
-     */
-    public static Path directoryOf(String raw) {
-        Path dir = (raw == null || raw.isBlank())
-                ? Paths.get(System.getProperty("user.home")).toAbsolutePath().normalize()
-                : Paths.get(raw);
-        if (!dir.isAbsolute()) {
-            throw new IllegalArgumentException("目录必须是绝对路径: " + raw);
-        }
-        dir = dir.normalize();
-        if (!Files.isDirectory(dir)) {
-            throw new IllegalArgumentException("目录不存在: " + raw);
-        }
-        return dir;
-    }
-
-    /**
-     * 列出目录下的子目录，path 为空时从用户主目录开始
-     */
-    public static List<Path> listDirectories(String raw) {
-        Path dir = directoryOf(raw);
-        List<Path> directories = new ArrayList<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
-            for (Path child : stream) {
-                if (directories.size() >= MAX_DIR_ENTRIES) {
-                    break;
-                }
-                if (Files.isDirectory(child)) {
-                    directories.add(child.toAbsolutePath().normalize());
-                }
-            }
-        } catch (IOException e) {
-            throw new IllegalArgumentException("无法读取目录: " + raw);
-        }
-        directories.sort(Comparator.comparing(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)));
-        return directories;
-
-    }
-
-    /**
-     * 目录浏览时返回的上级目录，已经是根目录时返回空
-     */
-    public static String parentOf(String raw) {
-        Path dir;
-        try {
-            dir = Paths.get(raw);
-        } catch (InvalidPathException e) {
-            return null;
-        }
-        if (!dir.isAbsolute()) {
-            return null;
-        }
-        Path parent = dir.normalize().getParent();
-        return parent == null ? null : parent.toString();
     }
 }

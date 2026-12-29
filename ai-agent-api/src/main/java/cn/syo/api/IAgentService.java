@@ -4,7 +4,6 @@ import cn.syo.api.model.req.SshChatReqDTO;
 import cn.syo.api.model.req.ClientSessionReqDTO;
 import cn.syo.api.model.resp.AgentAppInfoVO;
 import cn.syo.api.model.resp.AgentInfoVO;
-import cn.syo.api.model.resp.DirectoryListingVO;
 import cn.syo.api.model.resp.SessionInfoRespVO;
 import cn.syo.api.response.Response;
 import org.springframework.http.ResponseEntity;
@@ -42,13 +41,6 @@ public interface IAgentService {
 
 
     Response<Boolean> removeClientSession(String appId, String agentId, String clientId, String sessionId);
-
-    /**
-     * 列出目录下的子目录，用于前端选择工作目录
-     * @param path 绝对路径，为空时从用户主目录开始
-     * @return 目录浏览结果
-     */
-    Response<DirectoryListingVO> queryDirectories(String path);
 
     /**
      * 流式聊天接口
