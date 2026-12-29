@@ -8,8 +8,8 @@ import cn.syo.domain.agent.service.IArmoryService;
 import cn.syo.domain.agent.service.armory.context.DynamicContext;
 import cn.syo.domain.agent.service.armory.factory.DefaultArmoryFactory;
 import cn.syo.domain.agent.service.armory.node.ChatModelArmoryNode;
-import cn.syo.domain.agent.service.armory.node.RunnerArmoryNode;
-import cn.syo.domain.common.ApplicationContextVisitor;
+import cn.syo.types.exception.AppException;
+import cn.syo.types.exception.ExceptionCause;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,12 +23,6 @@ import java.util.List;
 @Slf4j
 @Service
 public class ArmoryService implements IArmoryService {
-
-    @Resource
-    private ApplicationContextVisitor applicationContextVisitor;
-
-    @Resource
-    private RunnerArmoryNode runnerArmoryNode;
 
     @Resource
     private DefaultArmoryFactory defaultArmoryFactory;
@@ -68,10 +62,18 @@ public class ArmoryService implements IArmoryService {
             // 创建上下文
             handler.apply(ArmoryCommandEntity.builder().aiAgentConfigTableVO(dynamicSshAgentConfig).build(),
                     new DynamicContext());
+        } catch (AppException e) {
+            // 保留地址策略等已有的业务错误码。
+            throw e;
         } catch (Exception e) {
-            log.error("✅ 装配Agent App：{}失败, 失败原因: {}", dynamicSshAgentConfig.getAgentApp().getName(),
-                    e.getMessage());
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            // 第三方异常文本可能包含请求配置，只向客户端返回固定提示。
+            log.error("动态装配 Agent 失败，应用={}，异常类型={}",
+                    dynamicSshAgentConfig.getAgentApp().getName(), e.getClass().getName());
+            var failure = ExceptionCause.MODEL_ASSEMBLY_FAILED;
+            throw new AppException(failure.code(), failure.msg(), e);
         }
-        log.info("✅ 装配Agent App：{}成功...", dynamicSshAgentConfig.getAgentApp().getName());
     }
 }

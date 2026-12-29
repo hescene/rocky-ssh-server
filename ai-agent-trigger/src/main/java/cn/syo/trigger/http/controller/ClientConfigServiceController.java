@@ -7,6 +7,7 @@ import cn.syo.api.model.req.ClientAgentConfigUpdateReqDTO;
 import cn.syo.api.model.resp.ClientAgentConfigRespVO;
 import cn.syo.api.response.Response;
 import cn.syo.domain.agent.model.valobj.AiAgentConfigTableVO;
+import cn.syo.domain.agent.model.valobj.AiAgentRegisterVO;
 import cn.syo.domain.agent.model.valobj.properties.AiAgentAutoConfigProperty;
 import cn.syo.domain.agent.service.armory.ArmoryService;
 import cn.syo.domain.agent.service.armory.node.RunnerArmoryNode;
@@ -33,6 +34,7 @@ import java.util.Locale;
 import java.util.Set;
 
 import static cn.syo.types.exception.ExceptionCause.INVALID_VALUE_ERROR;
+import static cn.syo.types.exception.ExceptionCause.MODEL_ASSEMBLY_FAILED;
 
 @Slf4j
 @RestController
@@ -142,28 +144,24 @@ public class ClientConfigServiceController implements IClientConfigService {
     public Response<Boolean> clientSelectAgentModel(@RequestParam String appId, @RequestParam String clientId, @RequestParam String model) {
         clientId = ClientIdentity.required(clientId);
 
-        // 2. 先更新默认模型
-        boolean result = clientConfigManager.updateClientAgentDefaultModel(clientId, model);
-        if (!result) {
-            return Response.<Boolean>builder()
-                    .code(ResponseCode.SUCCESS.getCode())
-                    .info(ResponseCode.SUCCESS.getInfo())
-                    .data(false)
-                    .build();
+        // 服务重启后配置可能丢失，保留客户端据此重新上报配置的约定。
+        ClientAgentConfigEntity clientAgentConfig = clientConfigManager.getClientAgentConfig(clientId);
+        if (clientAgentConfig == null) {
+            return Response.ok(false);
         }
 
-        // 3. 原静态数据拷贝构建动态数据
+        // 原静态数据拷贝构建动态数据
         AiAgentConfigTableVO staticAiAgentConfigTable = aiAgentAutoConfigProperty.getTables().get(appId);
         AiAgentConfigTableVO dynamicAiAgentConfigTable = DeepCopyUtil.copy(staticAiAgentConfigTable, AiAgentConfigTableVO.class);
 
-        // 4. 获取目标RunnerBean名称
+        // 获取目标 Runner Bean 名称
         String originalAppId = dynamicAiAgentConfigTable.getAgentApp().getId();
         String originalAppName = dynamicAiAgentConfigTable.getAgentApp().getName();
         String originalAgentId = dynamicAiAgentConfigTable.getAgentModule().getAgents().get(0).getAgentId();
         String originalAgentName = dynamicAiAgentConfigTable.getAgentModule().getAgents().get(0).getAgentName();
         String targetRegisteredBeanName = "DYN-" + originalAppId + "-" + clientId + "-" + originalAgentId + "-" + model;
 
-        // 5. 构建动态RunnerBean的约束
+        // 构建动态 Runner Bean 的约束
         if (!originalAgentId.equalsIgnoreCase(originalAgentName) && !originalAppId.equalsIgnoreCase(originalAppName)) {
             return Response.<Boolean>builder()
                     .code(ResponseCode.SUCCESS.getCode())
@@ -172,21 +170,12 @@ public class ClientConfigServiceController implements IClientConfigService {
                     .build();
         }
 
-        // 6. 如果不存在运行环境则构建动态数据
-        if (applicationContextVisitor.getBean(targetRegisteredBeanName) == null) {
+        if (!runnerReady(targetRegisteredBeanName)) {
 
             // appId变为 -> {DYN - appId - clientId}
             dynamicAiAgentConfigTable.getAgentApp().setId("DYN-" + originalAppId + "-" + clientId);
 
             // 访问端点更新并在装配前再次校验 URL 策略，防止历史/绕过保存的非法地址进入实际调用
-            ClientAgentConfigEntity clientAgentConfig = clientConfigManager.getClientAgentConfig(clientId);
-            if (clientAgentConfig == null) {
-                return Response.<Boolean>builder()
-                        .code(ResponseCode.SUCCESS.getCode())
-                        .info(ResponseCode.SUCCESS.getInfo())
-                        .data(false)
-                        .build();
-            }
             String safeBaseUrl;
             try {
                 safeBaseUrl = urlPolicy().validateAndNormalize(clientAgentConfig.getBaseUrl());
@@ -210,14 +199,25 @@ public class ClientConfigServiceController implements IClientConfigService {
             agents.get(0).setAgentId(agents.get(0).getAgentId() + "-" + model);
             agents.get(0).setAgentModelId(model);
 
-            armoryService.dynamicArmoryClientAgents(dynamicAiAgentConfigTable, RunnerArmoryNode.class);
+            try {
+                armoryService.dynamicArmoryClientAgents(dynamicAiAgentConfigTable, RunnerArmoryNode.class);
+            } catch (AppException e) {
+                return Response.fail(e);
+            }
+            if (!runnerReady(targetRegisteredBeanName)) {
+                log.error("动态装配结束后未找到可用的目标 Runner，应用={}", originalAppId);
+                return Response.fail(MODEL_ASSEMBLY_FAILED.code(), MODEL_ASSEMBLY_FAILED.msg());
+            }
+            log.info("动态装配 Agent 成功，应用={}", originalAppId);
         }
 
-        return Response.<Boolean>builder()
-                .code(ResponseCode.SUCCESS.getCode())
-                .info(ResponseCode.SUCCESS.getInfo())
-                .data(true)
-                .build();
+        // 装配失败时保留原来的默认模型。
+        return Response.ok(clientConfigManager.updateClientAgentDefaultModel(clientId, model));
+    }
+
+    private boolean runnerReady(String beanName) {
+        return applicationContextVisitor.getBean(beanName) instanceof AiAgentRegisterVO agent
+                && agent.getRunner() != null;
     }
 
     @Override
