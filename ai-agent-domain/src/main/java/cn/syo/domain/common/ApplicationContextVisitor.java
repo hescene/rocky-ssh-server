@@ -55,7 +55,8 @@ public class ApplicationContextVisitor {
         return applicationContext;
     }
 
-    public boolean remove(String beanName) {
+    // 与 registerBean 互斥：保存配置和丢弃过期装配可能同时移除同一个 Runner
+    public synchronized boolean remove(String beanName) {
         ApplicationContext ctx = applicationContext;
         if (!(ctx instanceof ConfigurableApplicationContext cac)) {
             return false;
