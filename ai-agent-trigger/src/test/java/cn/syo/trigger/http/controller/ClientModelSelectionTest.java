@@ -33,7 +33,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClientModelSelectionTest {
-    private static final String TARGET = "DYN-app-device-42-agent-new";
+    private static final String TARGET = "DYN-app-device-42-agent";
     private final Class<?> originalEnd = DefaultArmoryFactory.endArmoryHandler();
     private final GenericApplicationContext context = new GenericApplicationContext();
     private final ApplicationContextVisitor visitor = new ApplicationContextVisitor();
@@ -94,6 +94,33 @@ class ClientModelSelectionTest {
         assertEquals("new", config.getDefaultModel());
         assertNotNull(context.getBean(TARGET, AiAgentRegisterVO.class).getRunner());
         assertEquals(Boolean.TRUE, select().getData());
+        assertEquals(2, attempts);
+    }
+
+    @Test
+    void switchingModelsReusesSingleRunnerWithoutReassembly() {
+        assemble = (command, state) -> {
+            assertEquals("DYN-app-device-42", command.getAiAgentConfigTableVO().getAgentApp().getId());
+            assertEquals("agent", command.getAiAgentConfigTableVO().getAgentModule().getAgents().get(0).getAgentId());
+            var runner = new InMemoryRunner(LlmAgent.builder().name("test_agent").model("test").build(), "app");
+            var registration = AiAgentRegisterVO.builder().runner(runner).build();
+            visitor.registerBean(TARGET, AiAgentRegisterVO.class, registration);
+            return List.of(registration);
+        };
+
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-chat").getData());
+        assertEquals(1, attempts);
+        assertEquals("deepseek-chat", config.getDefaultModel());
+
+        // 切换到其他模型时复用同一个单 Runner，不重新触发装配
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-reasoner").getData());
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-v4-pro").getData());
+        assertEquals(1, attempts);
+        assertEquals("deepseek-v4-pro", config.getDefaultModel());
+
+        // 模拟服务商/BaseUrl/ApiKey 变更后旧 Runner 被移除，再次选择时重新装配单 Runner
+        visitor.remove(TARGET);
+        assertEquals(Boolean.TRUE, controller.clientSelectAgentModel("app", "device", "deepseek-v4-pro").getData());
         assertEquals(2, attempts);
     }
 

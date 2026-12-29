@@ -22,7 +22,11 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * @author syo
@@ -101,8 +105,9 @@ public class ClientConfigManager implements IClientConfigManager {
             }
         }
 
-        // 5. 存储(先更新缓存再存储到数据库)，保留已有的能力配置
+        // 5. 存储(先更新缓存再存储到数据库)，保留已有的能力配置；仅当服务商/BaseUrl/ApiKey/CompletionsPath 变化时重建 Runner
         ClientAgentConfigEntity existing = clientAgentConfigRepository.getClientAgentConfig(clientId);
+        boolean rebuildRequired = requiresRunnerRebuild(existing, providerType, baseUrl, apiKey, completionsPath);
         clientAgentConfigRepository.updateClientAgentConfig(ClientAgentConfigEntity.builder()
                 .clientId(clientId)
                 .provider(providerType)
@@ -115,10 +120,57 @@ public class ClientConfigManager implements IClientConfigManager {
                 .capabilities(existing == null ? null : existing.getCapabilities())
                 .build());
 
-        // 6. 删除对应的动态Bean
-        removeDynamicRunners(clientId, clientAgentModelsDTO.getModels());
+        // 6. 仅在模型连接端点或鉴权凭据变更时移除旧动态 Runner，触发下次重建；仅改默认模型/重复保存保留热 Runner
+        if (rebuildRequired) {
+            removeDynamicRunners(clientId, collectModels(existing, clientAgentModelsDTO.getModels()));
+        }
 
         return clientAgentModelsDTO;
+    }
+
+    /**
+     * 判断配置变更是否需要重建动态 Runner：服务商、BaseUrl、ApiKey 或 CompletionsPath 任一变化即需重建。
+     */
+    public static boolean requiresRunnerRebuild(
+            ClientAgentConfigEntity existing,
+            String provider,
+            String baseUrl,
+            String apiKey,
+            String completionsPath) {
+        if (existing == null) {
+            return true;
+        }
+        return !normalizeIgnoreCase(existing.getProvider()).equals(normalizeIgnoreCase(provider))
+                || !normalizeTrim(existing.getBaseUrl()).equals(normalizeTrim(baseUrl))
+                || !Objects.equals(existing.getApiKey(), apiKey)
+                || !normalizeTrim(existing.getCompletionsPath()).equals(normalizeTrim(completionsPath));
+    }
+
+    private static String normalizeTrim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static String normalizeIgnoreCase(String value) {
+        return normalizeTrim(value).toLowerCase(Locale.ROOT);
+    }
+
+    private static List<String> collectModels(ClientAgentConfigEntity existing, List<String> latestModels) {
+        Set<String> all = new LinkedHashSet<>();
+        if (existing != null && existing.getModels() != null && !existing.getModels().isBlank()) {
+            for (String m : existing.getModels().split(",")) {
+                if (m != null && !m.isBlank()) {
+                    all.add(m.trim());
+                }
+            }
+        }
+        if (latestModels != null) {
+            for (String m : latestModels) {
+                if (m != null && !m.isBlank()) {
+                    all.add(m.trim());
+                }
+            }
+        }
+        return new ArrayList<>(all);
     }
 
     @Override
@@ -131,9 +183,7 @@ public class ClientConfigManager implements IClientConfigManager {
         entity.setCapabilities(capabilities);
         clientAgentConfigRepository.updateClientAgentConfig(entity);
 
-        if (entity.getModels() != null && !entity.getModels().isBlank()) {
-            removeDynamicRunners(clientId, Arrays.stream(entity.getModels().split(",")).toList());
-        }
+        removeDynamicRunners(clientId, collectModels(entity, List.of()));
         return capabilities;
     }
 
@@ -143,10 +193,7 @@ public class ClientConfigManager implements IClientConfigManager {
         return entity == null ? null : entity.getCapabilities();
     }
 
-    private void removeDynamicRunners(String clientId, List<String> models) {
-        if (models == null || models.isEmpty()) {
-            return;
-        }
+    private void removeDynamicRunners(String clientId, List<String> legacyModels) {
         AiAgentConfigTableVO aiAgentConfigTableVO = aiAgentAutoConfigProperty.getTables().get("RockySSHAgent");
         if (aiAgentConfigTableVO == null || aiAgentConfigTableVO.getAgentApp() == null
                 || aiAgentConfigTableVO.getAgentModule() == null
@@ -156,11 +203,16 @@ public class ClientConfigManager implements IClientConfigManager {
         }
         String appId = aiAgentConfigTableVO.getAgentApp().getId();
         String agentId = aiAgentConfigTableVO.getAgentModule().getAgents().get(0).getAgentId();
-        for (String model : models) {
-            if (model == null || model.isBlank()) {
-                continue;
+        // 清理单 Runner 主 Bean
+        applicationContextVisitor.remove("DYN-" + appId + "-" + clientId + "-" + agentId);
+        // 兼容清理旧版按模型拆分的 Runner Bean（如果运行期残留）
+        if (legacyModels != null) {
+            for (String model : legacyModels) {
+                if (model == null || model.isBlank()) {
+                    continue;
+                }
+                applicationContextVisitor.remove("DYN-" + appId + "-" + clientId + "-" + agentId + "-" + model);
             }
-            applicationContextVisitor.remove("DYN-" + appId + "-" + clientId + "-" + agentId + "-" + model);
         }
     }
 

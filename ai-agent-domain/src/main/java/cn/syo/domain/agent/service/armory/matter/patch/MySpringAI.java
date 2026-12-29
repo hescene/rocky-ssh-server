@@ -182,17 +182,18 @@ public class MySpringAI extends BaseLlm {
     }
 
     private Flowable<LlmResponse> generateContent(LlmRequest llmRequest) {
+        String activeModel = effectiveModel(llmRequest);
         SpringAIObservabilityHandler.RequestContext context =
-                observabilityHandler.startRequest(model(), "chat");
+                observabilityHandler.startRequest(activeModel, "chat");
 
         try {
             Prompt prompt = toPrompt(llmRequest);
-            observabilityHandler.logRequest(prompt.toString(), model());
+            observabilityHandler.logRequest(prompt.toString(), activeModel);
 
             ChatResponse chatResponse = callWithToolExecution(prompt);
             LlmResponse llmResponse = messageConverter.toLlmResponse(chatResponse);
 
-            observabilityHandler.logResponse(extractTextFromResponse(llmResponse), model());
+            observabilityHandler.logResponse(extractTextFromResponse(llmResponse), activeModel);
 
             // Extract token counts if available
             int totalTokens = extractTokenCount(chatResponse);
@@ -210,14 +211,15 @@ public class MySpringAI extends BaseLlm {
     }
 
     private Flowable<LlmResponse> generateStreamingContent(LlmRequest llmRequest) {
+        String activeModel = effectiveModel(llmRequest);
         SpringAIObservabilityHandler.RequestContext context =
-                observabilityHandler.startRequest(model(), "streaming");
+                observabilityHandler.startRequest(activeModel, "streaming");
 
         return Flowable.create(
                 emitter -> {
                     try {
                         Prompt prompt = toPrompt(llmRequest);
-                        observabilityHandler.logRequest(prompt.toString(), model());
+                        observabilityHandler.logRequest(prompt.toString(), activeModel);
 
                         StringBuilder reasoningAccumulator = new StringBuilder();
                         StringBuilder textAccumulator = new StringBuilder();
@@ -366,6 +368,12 @@ public class MySpringAI extends BaseLlm {
             } else if (sourceOptions != null) {
                 optionsBuilder.combineWith(sourceOptions.mutate());
             }
+        }
+
+        // 单 Runner 按轮选模型：仅在显式指定本轮模型时覆盖 options.model，未指定时保留模型默认配置
+        String requestedModel = labelOf(llmRequest, ToolContextKeys.LABEL_MODEL_ID);
+        if (requestedModel != null) {
+            optionsBuilder.model(requestedModel);
         }
 
         toolContext.put(WorkspaceRegistry.TOOL_CONTEXT_KEY, workspaceOf(llmRequest));
@@ -538,6 +546,11 @@ public class MySpringAI extends BaseLlm {
         }
         ChatOptions options = target.getOptions();
         return options != null ? options : target.getDefaultOptions();
+    }
+
+    private String effectiveModel(LlmRequest llmRequest) {
+        String requestedModel = labelOf(llmRequest, ToolContextKeys.LABEL_MODEL_ID);
+        return requestedModel != null ? requestedModel : model();
     }
 
     private String workspaceOf(LlmRequest llmRequest) {

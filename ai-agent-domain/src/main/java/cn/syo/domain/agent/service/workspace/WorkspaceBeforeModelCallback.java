@@ -45,6 +45,11 @@ public class WorkspaceBeforeModelCallback implements Callbacks.BeforeModelCallba
         valueForTurn(callbackContext.events(), callbackContext.invocationId(), ToolContextKeys.TURN_ID)
                 .ifPresent(id -> labels.put(ToolContextKeys.TURN_ID, id));
 
+        // 仅读取当前 invocation 用户事件中的显式模型 ID，避免跨会话/并发轮次串模型
+        labels.remove(ToolContextKeys.LABEL_MODEL_ID);
+        valueForTurn(callbackContext.events(), callbackContext.invocationId(), ToolContextKeys.MODEL_ID)
+                .ifPresent(modelId -> labels.put(ToolContextKeys.LABEL_MODEL_ID, modelId));
+
         // userId 就是 clientId（ChatService 用 clientId 作为 ADK userId），透传给工具层
         if (callbackContext.userId() != null) {
             labels.put(ToolContextKeys.LABEL_CLIENT_ID, callbackContext.userId());

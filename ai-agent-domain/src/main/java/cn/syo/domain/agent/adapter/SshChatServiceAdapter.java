@@ -37,9 +37,10 @@ public class SshChatServiceAdapter implements ISshChatServiceAdapter {
     @Override
     public StreamChatResultEntity streamChatWithSpecificSession(SshChatCommandEntity sshChatCommandEntity) {
         ChatCommandEntity chatCommandEntity = ChatCommandEntity.builder()
-                // 拼接做适配
+                // 单 Runner 适配：按应用 + 客户端身份定位同一 Runner，模型按轮透传
                 .agentAppId("DYN-" + sshChatCommandEntity.getAgentAppId() + "-" + sshChatCommandEntity.getClientId())
-                .agentId(sshChatCommandEntity.getAgentId() + "-" + sshChatCommandEntity.getModelId())
+                .agentId(sshChatCommandEntity.getAgentId())
+                .modelId(sshChatCommandEntity.getModelId())
                 .sessionId(sshChatCommandEntity.getSessionId())
                 .sessionKey(sshChatCommandEntity.getSessionKey())
                 .turnId(sshChatCommandEntity.getTurnId())
