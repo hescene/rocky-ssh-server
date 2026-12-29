@@ -208,6 +208,8 @@ public class ClientConfigServiceController implements IClientConfigService {
             AiAgentConfigTableVO.AgentModule.ChatModel newChatModel = models.get(0);
             newChatModel.setModelId(baseModel);
             newChatModel.setModelName(baseModel);
+            // 动态客户端不继承静态模板的 temperature/topP/maxTokens 覆盖，避免 auto 或推理模型因不支持采样参数返回 400
+            newChatModel.setModelConfig(null);
             models.clear();
             models.add(newChatModel);
 

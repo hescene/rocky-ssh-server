@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SingleRunnerModelSwitchTest {
@@ -67,7 +68,12 @@ class SingleRunnerModelSwitchTest {
 
             @Override
             public Flux<ChatResponse> stream(Prompt prompt) {
-                String model = ((OpenAiChatOptions) prompt.getOptions()).getModel();
+                OpenAiChatOptions options = (OpenAiChatOptions) prompt.getOptions();
+                String model = options.getModel();
+                // 默认未配置采样参数时，不应注入 temperature/topP/maxTokens，确保兼容 auto 与推理模型
+                assertNull(options.getTemperature());
+                assertNull(options.getTopP());
+                assertNull(options.getMaxTokens());
                 requestedModels.add(model);
                 return Flux.just(new ChatResponse(List.of(new Generation(new AssistantMessage("reply:" + model)))));
             }
@@ -151,10 +157,10 @@ class SingleRunnerModelSwitchTest {
         runTurn(adapter, s1.id(), "deepseek-reasoner", "turn-2", "think");
         // 会话 2 未显式传模型，沿用单 Runner 默认模型 deepseek-v4-pro，不受会话 1 影响
         runTurn(adapter, s2.id(), "", "turn-3", "default");
-        // 会话 1 再切回 deepseek-chat
-        runTurn(adapter, s1.id(), "deepseek-chat", "turn-4", "back");
+        // 会话 1 再切回 auto（不支持 temperature 的路由模型）
+        runTurn(adapter, s1.id(), "auto", "turn-4", "back");
 
-        assertEquals(List.of("deepseek-chat", "deepseek-reasoner", "deepseek-v4-pro", "deepseek-chat"), requestedModels);
+        assertEquals(List.of("deepseek-chat", "deepseek-reasoner", "deepseek-v4-pro", "auto"), requestedModels);
     }
 
     @Test
