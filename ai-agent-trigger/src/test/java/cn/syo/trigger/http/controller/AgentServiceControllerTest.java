@@ -15,12 +15,16 @@ import com.google.genai.types.Content;
 import com.google.genai.types.FunctionCall;
 import com.google.genai.types.Part;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -29,6 +33,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AgentServiceControllerTest {
+
+    @Test
+    void serverDirectoryListingIsNotExposed() {
+        List<String> paths = Arrays.stream(AgentServiceController.class.getDeclaredMethods())
+                .map(method -> AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class))
+                .filter(Objects::nonNull)
+                .flatMap(mapping -> Arrays.stream(mapping.path()))
+                .toList();
+
+        assertTrue(paths.contains("stream_chat"), "应能读取到控制器路由");
+        assertFalse(paths.contains("query_directories"), "不得暴露服务端目录");
+    }
 
     @Test
     void extractVisibleTextSkipsThoughtAndFunctionCallParts() {

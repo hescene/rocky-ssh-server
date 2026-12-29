@@ -8,7 +8,6 @@ import cn.syo.api.model.req.UserChatReqDTO;
 import cn.syo.api.model.req.ClientSessionReqDTO;
 import cn.syo.api.model.resp.AgentAppInfoVO;
 import cn.syo.api.model.resp.AgentInfoVO;
-import cn.syo.api.model.resp.DirectoryListingVO;
 import cn.syo.api.model.resp.SessionInfoRespVO;
 import cn.syo.api.response.Response;
 import cn.syo.domain.agent.adapter.ISshChatServiceAdapter;
@@ -20,7 +19,6 @@ import cn.syo.domain.agent.model.valobj.ClientSessionVO;
 import cn.syo.domain.agent.model.valobj.properties.AiAgentAutoConfigProperty;
 import cn.syo.domain.agent.service.IChatService;
 import cn.syo.domain.agent.service.tool.ToolCallCanceller;
-import cn.syo.domain.agent.service.workspace.WorkspaceRegistry;
 import cn.syo.domain.file.service.IFilesUploadService;
 import cn.syo.types.enums.ResponseCode;
 import com.google.adk.events.Event;
@@ -39,7 +37,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -210,35 +207,6 @@ public class AgentServiceController implements IAgentService {
                 .info(ResponseCode.SUCCESS.getInfo())
                 .data(result)
                 .build();
-    }
-
-    @RequestMapping(value = "query_directories", method = RequestMethod.GET)
-    @Override
-    public Response<DirectoryListingVO> queryDirectories(@RequestParam(required = false) String path) {
-        try {
-            Path dir = WorkspaceRegistry.directoryOf(path);
-            List<DirectoryListingVO.Entry> entries = WorkspaceRegistry.listDirectories(path).stream()
-                    .map(child -> DirectoryListingVO.Entry.builder()
-                            .name(child.getFileName().toString())
-                            .path(child.toString())
-                            .build())
-                    .toList();
-            return Response.<DirectoryListingVO>builder()
-                    .code(ResponseCode.SUCCESS.getCode())
-                    .info(ResponseCode.SUCCESS.getInfo())
-                    .data(DirectoryListingVO.builder()
-                            .path(dir.toString())
-                            .parent(WorkspaceRegistry.parentOf(dir.toString()))
-                            .entries(entries)
-                            .build())
-                    .build();
-        } catch (Exception e) {
-            log.error("❌ 查询目录失败: {}", path, e);
-            return Response.<DirectoryListingVO>builder()
-                    .code(ResponseCode.UN_ERROR.getCode())
-                    .info(e.getMessage() == null ? ResponseCode.UN_ERROR.getInfo() : e.getMessage())
-                    .build();
-        }
     }
 
 //    @RequestMapping(value = "chat", method = RequestMethod.POST)
