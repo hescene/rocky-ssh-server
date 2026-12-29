@@ -34,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ClientModelSelectionTest {
     private static final String TARGET = "DYN-app-device-42-agent";
-    private final Class<?> originalEnd = DefaultArmoryFactory.endArmoryHandler();
     private final GenericApplicationContext context = new GenericApplicationContext();
     private final ApplicationContextVisitor visitor = new ApplicationContextVisitor();
     private final ClientConfigServiceController controller = new ClientConfigServiceController();
@@ -76,7 +75,6 @@ class ClientModelSelectionTest {
     @AfterEach
     void cleanUp() {
         AuthContext.clear();
-        DefaultArmoryFactory.setEndArmoryClass(originalEnd);
         context.close();
     }
 

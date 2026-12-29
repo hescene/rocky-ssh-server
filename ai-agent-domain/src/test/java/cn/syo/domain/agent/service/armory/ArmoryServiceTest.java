@@ -9,7 +9,6 @@ import cn.syo.domain.agent.service.armory.node.RunnerArmoryNode;
 import cn.syo.domain.agent.service.armory.tree.StrategyHandler;
 import cn.syo.types.exception.AppException;
 import cn.syo.types.exception.ExceptionCause;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -18,13 +17,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ArmoryServiceTest {
-    private final Class<?> originalEnd = DefaultArmoryFactory.endArmoryHandler();
-
-    @AfterEach
-    void restoreEndNode() {
-        DefaultArmoryFactory.setEndArmoryClass(originalEnd);
-    }
-
     @Test
     void dynamicFailureKeepsCauseButHidesInternalDetails() throws Exception {
         var failure = new Exception("internal-provider-detail");
