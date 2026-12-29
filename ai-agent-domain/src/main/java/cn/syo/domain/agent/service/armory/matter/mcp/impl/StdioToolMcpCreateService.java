@@ -56,7 +56,7 @@ public class StdioToolMcpCreateService implements IToolMcpCreateService {
                     log.info("✅ {} tool stdio mcp init {}...", stdioConfig.getName(), initialize);
 
                 } catch (Exception e) {
-                    log.info("❌ {} tool stdio mcp init fail: {}", stdioConfig.getName(), e.getCause().toString());
+                    log.info("❌ {} tool stdio mcp init fail: {}", stdioConfig.getName(), McpInitFailure.reason(e));
                 }
             } else {
                 log.info("⚠️ exist tool stdio mcp is null...");

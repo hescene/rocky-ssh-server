@@ -65,7 +65,7 @@ public class StreamHttpToolMcpCreateService implements IToolMcpCreateService {
                     mcpSyncClients.add(client);
                     log.info("✅ {} http stream mcp init {}...", streamHttpConfig.getName(), initResult);
                 } catch (Exception e) {
-                    log.info("❌ {} http stream mcp init fail: {}", streamHttpConfig.getName(), e.getCause().toString());
+                    log.info("❌ {} http stream mcp init fail: {}", streamHttpConfig.getName(), McpInitFailure.reason(e));
                 }
             } else {
                 log.info("⚠️ exist http stream mcp is null...");
