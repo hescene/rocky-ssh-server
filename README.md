@@ -44,7 +44,7 @@ RockySSH 桌面客户端的 Java 服务端，负责用户认证、模型配置�
 | `BAIDU_AI_SEARCH_API_KEY` | 百度搜索 MCP 的凭证 |
 | `ANYSEARCH_API_KEY` | AnySearch MCP 的凭证 |
 
-> [UserAuthConfig](ai-agent-app/src/main/java/cn/syo/config/UserAuthConfig.java) 启动时会以 INFO 级别记录认证配置对象，日志中可能包含 JWT 签名密钥。下方启动命令将这个类的日志级别设为 WARN。使用 IDE 启动时也可添加同一程序参数。
+> [UserAuthConfig](ai-agent-app/src/main/java/cn/syo/config/UserAuthConfig.java) 启动时只记录令牌有效期和是否开放注册，不输出 JWT 签名密钥。旧版本的启动日志可能包含该密钥，分享前请检查。
 
 仅运行下面的终端绑定测试时，无需启动这些服务或提供真实密钥。
 
@@ -52,7 +52,7 @@ RockySSH 桌面客户端的 Java 服务端，负责用户认证、模型配置�
 
 ```bash
 mvn -pl ai-agent-app -am package -DskipTests
-java -jar ai-agent-app/target/ai-agent-app.jar --logging.level.cn.syo.config.UserAuthConfig=WARN
+java -jar ai-agent-app/target/ai-agent-app.jar
 ```
 
 也可以在 IDE 运行 [cn.syo.Application](ai-agent-app/src/main/java/cn/syo/Application.java)。启动后，用未携带登录凭证的请求验证 HTTP 端口和认证过滤器。

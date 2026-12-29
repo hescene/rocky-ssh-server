@@ -24,6 +24,10 @@ public class UserAuthConfig implements ApplicationListener<ApplicationReadyEvent
 
     @Override
     public void onApplicationEvent(@NonNull ApplicationReadyEvent event) {
-        log.info("认证授权配置：{}", userAuthProperties);
+        // 只记录非敏感字段，不输出签名密钥
+        log.info("认证授权配置：accessMinutes={}, refreshDays={}, allowRegister={}",
+                userAuthProperties.getAccessMinutes(),
+                userAuthProperties.getRefreshDays(),
+                userAuthProperties.isAllowRegister());
     }
 }

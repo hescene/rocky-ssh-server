@@ -1,6 +1,7 @@
 package cn.syo.domain.user.model.vo;
 
 import lombok.Data;
+import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -13,8 +14,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class UserAuthProperties {
 
     /**
-     * JWT签名密钥
+     * JWT签名密钥，不参与 toString，避免随日志泄露
      */
+    @ToString.Exclude
     private String jwtSecret;
 
     /**
