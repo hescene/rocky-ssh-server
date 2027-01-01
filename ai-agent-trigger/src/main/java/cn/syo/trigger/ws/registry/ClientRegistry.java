@@ -11,6 +11,8 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * @author syo
@@ -24,6 +26,29 @@ public class ClientRegistry {
     /** 单次发送最多阻塞 10s，发送缓冲上限 512KB */
     private static final int SEND_TIME_LIMIT_MS = 10_000;
     private static final int SEND_BUFFER_LIMIT = 512 * 1024;
+    /** 从 WebSocket 建立开始，至少给客户端 10 秒发送 hello，超时后由下一轮扫描清理。 */
+    private static final long HELLO_GRACE_NANOS = TimeUnit.SECONDS.toNanos(10);
+
+    private final LongSupplier nanoTime;
+
+    public ClientRegistry() {
+        this(System::nanoTime);
+    }
+
+    ClientRegistry(LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+    }
+
+    /** 注册状态与连接同生共灭，重连时不继承上一条连接的状态。 */
+    private static final class TrackedSession extends ConcurrentWebSocketSessionDecorator {
+        final long attachedNanos;
+        volatile boolean registered;
+
+        TrackedSession(WebSocketSession raw, long attachedNanos) {
+            super(raw, SEND_TIME_LIMIT_MS, SEND_BUFFER_LIMIT);
+            this.attachedNanos = attachedNanos;
+        }
+    }
 
     @Resource
     private WsSender wsSender;
@@ -32,22 +57,20 @@ public class ClientRegistry {
     private cn.syo.domain.agent.service.tool.PendingToolCallRegistry pending;
 
     // 保存socketId -> Socket会话对象
-    private final ConcurrentHashMap<String, WebSocketSession> socketToWebSocketSession = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, TrackedSession> socketToWebSocketSession = new ConcurrentHashMap<>();
 
     // 保存clientId -> ClientSession
     private final ConcurrentHashMap<String, ClientSession> clientToClientSession = new ConcurrentHashMap<>();
 
     /** 连接建立时调用：包一层并发安全的 session 并登记 */
     public void attach(WebSocketSession rawSession) {
-        WebSocketSession decorated = new ConcurrentWebSocketSessionDecorator(
-                rawSession, SEND_TIME_LIMIT_MS, SEND_BUFFER_LIMIT);
-        socketToWebSocketSession.put(rawSession.getId(), decorated);
+        socketToWebSocketSession.put(rawSession.getId(), new TrackedSession(rawSession, nanoTime.getAsLong()));
     }
 
     /** @return true 已绑定；false 连接已失效，或其票据早于当前已绑定的连接 */
     public boolean bind(String clientId, WebSocketSession rawSession, long ticketOrder, List<SessionMetaMessage> sessions) {
         // 1. 第一步根据原始socket session获取被包装等并发安全的socket session（一定得拿到否则就是前面建立连接的时候没有调用attach方法）
-        WebSocketSession webSocketSession = socketToWebSocketSession.get(rawSession.getId());
+        TrackedSession webSocketSession = socketToWebSocketSession.get(rawSession.getId());
         if (webSocketSession == null || !webSocketSession.isOpen()) {
             log.warn("⚠️ bind 失败：连接未登记, socketId={}", rawSession.getId());
             return false;
@@ -74,6 +97,7 @@ public class ClientRegistry {
                 HashMap<String, SessionMetaMessage> newSessions = new HashMap<>();
                 sessions.forEach(x -> newSessions.put(x.sessionKey(), x));
                 String previousSocketId = clientSession.bind(webSocketSession.getId(), ticketOrder, newSessions);
+                webSocketSession.registered = true;
 
                 // 如果旧连接数据不为空则清除旧连接数据
                 if (previousSocketId != null && !previousSocketId.equals(webSocketSession.getId())) {
@@ -169,35 +193,20 @@ public class ClientRegistry {
     }
 
     public void sweepUnregistered() {
-
-        log.info("♻️ 当前轮连接快照个数: {}", socketToWebSocketSession.size());
-
-        HashSet<String> registered = new HashSet<>(clientToClientSession.values().stream().map(ClientSession::socketId).toList());
-
-        // 阶段一：只做筛选，绝不改集合
-        List<Map.Entry<String, WebSocketSession>> candidates = socketToWebSocketSession.entrySet()
-                .stream()
-                .filter(e -> !registered.contains(e.getKey()))
-                .toList();
-
-        // 阶段二：逐个原子摘除，摘到才关
+        long now = nanoTime.getAsLong();
         int closed = 0;
-        for (Map.Entry<String, WebSocketSession> e : candidates) {
-            String socketId = e.getKey();
-            WebSocketSession session = e.getValue();
+        for (var entry : socketToWebSocketSession.entrySet()) {
+            TrackedSession session = entry.getValue();
+            if (session.registered || now - session.attachedNanos < HELLO_GRACE_NANOS) continue;
+
+            String socketId = entry.getKey();
             synchronized (socketId.intern()) {
-                HashSet<String> registeredSessions = new HashSet<>(clientToClientSession.values().stream().map(ClientSession::socketId).toList());
-
-                if (!registeredSessions.contains(socketId)) {
-                    if (!socketToWebSocketSession.remove(socketId, session)) {
-                        continue;
-                    }
-                }
-
-                closeQuietly(session);          // 不在任何锁内
-                closed++;
-                log.info("♻️ 清理残留连接: socketId={}", socketId);
+                // 与 bind 串行，等锁时可能已完成 hello、断开或被另一轮清理摘除。
+                if (session.registered || !socketToWebSocketSession.remove(socketId, session)) continue;
             }
+            closeQuietly(session);
+            closed++;
+            log.info("♻️ 清理残留连接: socketId={}", socketId);
         }
         log.info("♻️ 当前轮清理残留连接个数: {}", closed);
     }
